@@ -61,14 +61,25 @@ struct RoadObjectCorner : public OdrNode
 
 struct RoadObjectOutline : public OdrNode
 {
+    enum class FillType
+    {
+        Grass,
+        Concrete,
+        Cobble,
+        Asphalt,
+        Pavement,
+        Gravel,
+        Soil
+    };
+
     RoadObjectOutline(std::optional<int>         id = std::nullopt,
-                      std::optional<std::string> fill_type = std::nullopt,
+                      std::optional<FillType>    fill_type = std::nullopt,
                       std::optional<std::string> lane_type = std::nullopt,
                       std::optional<bool>        outer = std::nullopt,
                       std::optional<bool>        closed = std::nullopt);
 
     std::optional<int>         id;
-    std::optional<std::string> fill_type;
+    std::optional<FillType>    fill_type;
     std::optional<std::string> lane_type;
     std::optional<bool>        outer;
     std::optional<bool>        closed;
@@ -107,6 +118,7 @@ struct RoadObject : public OdrNode
                     double                    default_h = 0,
                     double                    default_z_offset = 0,
                     bool                      enforce_road_bounds = false,
+                    bool                      extrude_zero_height_lines = true,
                     std::vector<std::string>* warnings = nullptr) const;
 
     static Mesh3D get_cylinder(double eps, double radius, double height);

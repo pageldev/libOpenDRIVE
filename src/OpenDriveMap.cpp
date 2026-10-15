@@ -631,7 +631,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 for (const pugi::xml_node outline_node : outlines_parent_node.children("outline"))
                 {
                     RoadObjectOutline road_object_outline(try_get_attribute<int>(outline_node, "id"),
-                                                          try_get_attribute<std::string>(outline_node, "fillType"),
+                                                          try_get_enum<RoadObjectOutline::FillType>(outline_node, "fillType"),
                                                           try_get_attribute<std::string>(outline_node, "laneType"),
                                                           try_get_attribute<bool>(outline_node, "outer"),
                                                           try_get_attribute<bool>(outline_node, "closed"));
@@ -942,7 +942,7 @@ void OpenDriveMap::set_node_parents()
     }
 }
 
-Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, std::vector<std::string>* warnings) const
+Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, bool extrude_zero_height_lines, std::vector<std::string>* warnings) const
 {
     Mesh3D lanes_mesh;
     Mesh3D roadmarks_mesh;
@@ -965,7 +965,7 @@ Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, std::vector<
         }
 
         for (const auto& [_, road_object] : road.id_to_object)
-            road_objects_mesh.add_mesh(road_object.get_mesh(eps, 0, 0, enforce_road_bounds, warnings));
+            road_objects_mesh.add_mesh(road_object.get_mesh(eps, 0, 0, enforce_road_bounds, extrude_zero_height_lines, warnings));
 
         for (const auto& [_, road_signal] : road.id_to_signal)
             road_signals_mesh.add_mesh(road_signal.get_mesh(enforce_road_bounds, warnings));

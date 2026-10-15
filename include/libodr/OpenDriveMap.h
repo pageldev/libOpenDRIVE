@@ -87,7 +87,10 @@ public:
     void reset();
     void set_node_parents();
 
-    Mesh3D       get_mesh(double eps, bool enforce_road_bounds = false, std::vector<std::string>* warnings = nullptr) const;
+    Mesh3D       get_mesh(double                    eps,
+                          bool                      enforce_road_bounds = false,
+                          bool                      extrude_zero_height_lines = true,
+                          std::vector<std::string>* warnings = nullptr) const;
     RoutingGraph get_routing_graph(RoutingParseResult* result = nullptr) const;
 
     OpenDriveMapHeader header;

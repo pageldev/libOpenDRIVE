@@ -62,7 +62,7 @@ RoadObjectCorner::RoadObjectCorner(Vec3D pt, double height, Type type, std::opti
 }
 
 RoadObjectOutline::RoadObjectOutline(std::optional<int>         id,
-                                     std::optional<std::string> fill_type,
+                                     std::optional<FillType>    fill_type,
                                      std::optional<std::string> lane_type,
                                      std::optional<bool>        outer,
                                      std::optional<bool>        closed) :
@@ -175,7 +175,12 @@ Mesh3D RoadObject::get_cube(double w, double l, double h)
                   {});
 }
 
-Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offset, bool enforce_road_bounds, std::vector<std::string>* warnings) const
+Mesh3D RoadObject::get_mesh(double                    eps,
+                            double                    default_h,
+                            double                    default_z_offset,
+                            bool                      enforce_road_bounds,
+                            bool                      extrude_zero_height_lines,
+                            std::vector<std::string>* warnings) const
 {
     const Road& road = *get_parent_or_throw<Road>(*this);
 
@@ -201,6 +206,8 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
     const Mat3D rot_mat = EulerAnglesToMatrix<double>(this->roll.value_or(0), this->pitch.value_or(0), this->hdg.value_or(0));
 
     Mesh3D road_obj_mesh;
+
+    constexpr double zero_height_line_height = 0.05;
 
     // outline objects are not repeated, repeats only apply to the generic road object (box or cylinder)
     // note: if road object has an outline object AND repeat this will create generic objects at repeat AND the outline object (non-repeated)
@@ -261,7 +268,9 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
         }
         else // continuous object
         {
-            Mesh3D continuous_road_obj_mesh;
+            Mesh3D     continuous_road_obj_mesh;
+            const bool extrude_as_wall =
+                extrude_zero_height_lines && is_zero(width_start) && is_zero(width_end) && is_zero(height_start) && is_zero(height_end);
 
             const std::array<size_t, 24> idx_patch_template = {1, 5, 4, 1, 4, 0, 2, 7, 6, 2, 3, 7, 1, 6, 5, 1, 2, 6, 0, 4, 7, 0, 7, 3};
 
@@ -270,7 +279,7 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
             {
                 const double p = (s_end == s_start) ? 1.0 : (s - s_start) / (s_end - s_start);
                 const double t_s = t_start + p * (t_end - t_start);
-                const double h_s = height_start + p * (height_end - height_start);
+                const double h_s = extrude_as_wall ? zero_height_line_height : height_start + p * (height_end - height_start);
                 const double z_offset_s = z_offset_start + p * (z_offset_end - z_offset_start);
                 const double w_s = width_start + p * (width_end - width_start);
                 const double z_bottom = z_offset_s + std::min(0.0, h_s);
@@ -314,26 +323,32 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
 
     for (const RoadObjectOutline& road_object_outline : this->outlines)
     {
-        // can't add point or line object
-        if (road_object_outline.outline.size() < 3)
+        const bool        is_closed = road_object_outline.closed.value_or(true);
+        const std::size_t min_points = is_closed ? 3 : 2;
+        if (road_object_outline.outline.size() < min_points)
         {
             if (warnings)
-                warnings->push_back("cannot create an outline with fewer than 3 points");
+                warnings->push_back(fmt::format("cannot create {} outline with fewer than {} points", is_closed ? "closed" : "open", min_points));
             continue;
         }
 
         Mesh3D outline_road_obj_mesh;
 
         // add top outline first - ensure the top vertices are at the front
-        const bool is_flat_object = std::all_of(
+        const bool is_flat_outline = std::all_of(
             road_object_outline.outline.begin(), road_object_outline.outline.end(), [](const RoadObjectCorner& c) { return is_zero(c.height); });
+        const bool extrude_as_wall = !is_closed && is_flat_outline && extrude_zero_height_lines;
+        const bool is_flat_surface = is_closed && is_flat_outline;
+
+        // Open outlines keep both vertex levels and wall indices even when the levels coincide.
         for (const bool is_top : {true, false})
         {
-            if (is_flat_object && is_top)
+            if (is_flat_surface && is_top)
                 continue;
             for (const RoadObjectCorner& corner : road_object_outline.outline)
             {
-                const double h_obj = is_top ? std::max(0.0, corner.height) : std::min(0.0, corner.height);
+                const double height = extrude_as_wall ? zero_height_line_height : corner.height;
+                const double h_obj = is_top ? std::max(0.0, height) : std::min(0.0, height);
 
                 Vec3D pt_obj;
                 Vec2D st_obj;
@@ -363,12 +378,16 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
             }
         }
 
-        // run 2D triangulation on top vertices
-        const std::vector<size_t> idx_patch_top = mapbox::earcut<size_t>(outline_road_obj_mesh.vertices.data(), road_object_outline.outline.size());
-        outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), idx_patch_top.begin(), idx_patch_top.end());
+        if (is_closed)
+        {
+            // run 2D triangulation on top vertices
+            const std::vector<size_t> idx_patch_top =
+                mapbox::earcut<size_t>(outline_road_obj_mesh.vertices.data(), road_object_outline.outline.size());
+            outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), idx_patch_top.begin(), idx_patch_top.end());
+        }
 
         // add walls
-        if (!is_flat_object)
+        if (!is_flat_surface)
         {
             const std::size_t N = road_object_outline.outline.size();
             for (std::size_t idx = 0; idx < N - 1; idx++)
@@ -377,8 +396,11 @@ Mesh3D RoadObject::get_mesh(double eps, double default_h, double default_z_offse
                 outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), wall_idx_patch.begin(), wall_idx_patch.end());
             }
 
-            std::array<size_t, 6> last_idx_patch = {N - 1, 2 * N - 1, 0, 0, 2 * N - 1, N};
-            outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), last_idx_patch.begin(), last_idx_patch.end());
+            if (is_closed)
+            {
+                std::array<size_t, 6> last_idx_patch = {N - 1, 2 * N - 1, 0, 0, 2 * N - 1, N};
+                outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), last_idx_patch.begin(), last_idx_patch.end());
+            }
         }
 
         road_obj_mesh.add_mesh(outline_road_obj_mesh);
