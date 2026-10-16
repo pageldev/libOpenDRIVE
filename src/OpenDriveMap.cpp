@@ -54,7 +54,7 @@ OpenDriveMapHeader::OpenDriveMapHeader(std::optional<int>                      r
                                        std::optional<std::string>              name,
                                        std::optional<std::string>              vendor,
                                        std::optional<std::string>              version,
-                                       std::optional<std::string>              proj,
+                                       std::optional<std::string>              geo_reference,
                                        std::optional<OpenDriveMapHeaderOffset> offset) :
     rev_major(rev_major),
     rev_minor(rev_minor),
@@ -66,7 +66,7 @@ OpenDriveMapHeader::OpenDriveMapHeader(std::optional<int>                      r
     name(name),
     vendor(vendor),
     version(version),
-    proj(proj),
+    geo_reference(geo_reference),
     offset(offset)
 {
 }

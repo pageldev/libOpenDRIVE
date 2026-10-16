@@ -37,7 +37,7 @@ struct OpenDriveMapHeader : public OdrNode
                        std::optional<std::string>              name = std::nullopt,
                        std::optional<std::string>              vendor = std::nullopt,
                        std::optional<std::string>              version = std::nullopt,
-                       std::optional<std::string>              proj = std::nullopt,
+                       std::optional<std::string>              geo_reference = std::nullopt,
                        std::optional<OpenDriveMapHeaderOffset> offset = std::nullopt);
 
     std::optional<int> rev_major;
@@ -52,7 +52,7 @@ struct OpenDriveMapHeader : public OdrNode
     std::optional<std::string> name;
     std::optional<std::string> vendor;
     std::optional<std::string> version;
-    std::optional<std::string> proj;
+    std::optional<std::string> geo_reference;
 
     std::optional<OpenDriveMapHeaderOffset> offset;
 };
