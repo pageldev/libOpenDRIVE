@@ -1156,7 +1156,19 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 
             const Road& in_road = road_in_iter->second;
             const Road& conn_road = road_conn_iter->second;
-            const bool  conn_road_contact_at_start = conn.contact_point == JunctionConnection::ContactPoint::Start;
+            if (in_road.s_to_lane_section.empty())
+            {
+                if (result)
+                    result->errors.push_back({&conn, fmt::format("incoming road '{}' has no lane sections", in_road.id)});
+                continue;
+            }
+            if (conn_road.s_to_lane_section.empty())
+            {
+                if (result)
+                    result->errors.push_back({&conn, fmt::format("connecting road '{}' has no lane sections", conn_road.id)});
+                continue;
+            }
+            const bool conn_road_contact_at_start = conn.contact_point == JunctionConnection::ContactPoint::Start;
 
             // infer contact point of incoming road by checking connecting road's predecessor/successor
             std::optional<RoadLink::ContactPoint> in_road_contact_point;
