@@ -15,19 +15,30 @@
 namespace odr
 {
 
+struct OpenDriveMapHeaderOffset : public OdrNode
+{
+    OpenDriveMapHeaderOffset(double x, double y, double z, double hdg);
+
+    double x;
+    double y;
+    double z;
+    double hdg;
+};
+
 struct OpenDriveMapHeader : public OdrNode
 {
-    OpenDriveMapHeader(std::optional<int>         rev_major = std::nullopt,
-                       std::optional<int>         rev_minor = std::nullopt,
-                       std::optional<double>      north = std::nullopt,
-                       std::optional<double>      east = std::nullopt,
-                       std::optional<double>      south = std::nullopt,
-                       std::optional<double>      west = std::nullopt,
-                       std::optional<std::string> date = std::nullopt,
-                       std::optional<std::string> name = std::nullopt,
-                       std::optional<std::string> vendor = std::nullopt,
-                       std::optional<std::string> version = std::nullopt,
-                       std::optional<std::string> proj = std::nullopt);
+    OpenDriveMapHeader(std::optional<int>                      rev_major = std::nullopt,
+                       std::optional<int>                      rev_minor = std::nullopt,
+                       std::optional<double>                   north = std::nullopt,
+                       std::optional<double>                   east = std::nullopt,
+                       std::optional<double>                   south = std::nullopt,
+                       std::optional<double>                   west = std::nullopt,
+                       std::optional<std::string>              date = std::nullopt,
+                       std::optional<std::string>              name = std::nullopt,
+                       std::optional<std::string>              vendor = std::nullopt,
+                       std::optional<std::string>              version = std::nullopt,
+                       std::optional<std::string>              proj = std::nullopt,
+                       std::optional<OpenDriveMapHeaderOffset> offset = std::nullopt);
 
     std::optional<int> rev_major;
     std::optional<int> rev_minor;
@@ -42,6 +53,8 @@ struct OpenDriveMapHeader : public OdrNode
     std::optional<std::string> vendor;
     std::optional<std::string> version;
     std::optional<std::string> proj;
+
+    std::optional<OpenDriveMapHeaderOffset> offset;
 };
 
 struct XodrParseError
@@ -87,10 +100,8 @@ public:
     void reset();
     void set_node_parents();
 
-    Mesh3D       get_mesh(double                    eps,
-                          bool                      enforce_road_bounds = false,
-                          bool                      extrude_zero_height_lines = true,
-                          std::vector<std::string>* warnings = nullptr) const;
+    Mesh3D
+    get_mesh(double eps, bool enforce_road_bounds = false, bool extrude_zero_height_lines = true, std::vector<std::string>* warnings = nullptr) const;
     RoutingGraph get_routing_graph(RoutingParseResult* result = nullptr) const;
 
     OpenDriveMapHeader header;

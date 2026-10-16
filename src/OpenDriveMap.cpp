@@ -36,17 +36,26 @@
 namespace odr
 {
 
-OpenDriveMapHeader::OpenDriveMapHeader(std::optional<int>         rev_major,
-                                       std::optional<int>         rev_minor,
-                                       std::optional<double>      north,
-                                       std::optional<double>      east,
-                                       std::optional<double>      south,
-                                       std::optional<double>      west,
-                                       std::optional<std::string> date,
-                                       std::optional<std::string> name,
-                                       std::optional<std::string> vendor,
-                                       std::optional<std::string> version,
-                                       std::optional<std::string> proj) :
+OpenDriveMapHeaderOffset::OpenDriveMapHeaderOffset(double x, double y, double z, double hdg) : x(x), y(y), z(z), hdg(hdg)
+{
+    require_or_throw(std::isfinite(x), "x must be finite");
+    require_or_throw(std::isfinite(y), "y must be finite");
+    require_or_throw(std::isfinite(z), "z must be finite");
+    require_or_throw(std::isfinite(hdg), "hdg must be finite");
+}
+
+OpenDriveMapHeader::OpenDriveMapHeader(std::optional<int>                      rev_major,
+                                       std::optional<int>                      rev_minor,
+                                       std::optional<double>                   north,
+                                       std::optional<double>                   east,
+                                       std::optional<double>                   south,
+                                       std::optional<double>                   west,
+                                       std::optional<std::string>              date,
+                                       std::optional<std::string>              name,
+                                       std::optional<std::string>              vendor,
+                                       std::optional<std::string>              version,
+                                       std::optional<std::string>              proj,
+                                       std::optional<OpenDriveMapHeaderOffset> offset) :
     rev_major(rev_major),
     rev_minor(rev_minor),
     north(north),
@@ -57,7 +66,8 @@ OpenDriveMapHeader::OpenDriveMapHeader(std::optional<int>         rev_major,
     name(name),
     vendor(vendor),
     version(version),
-    proj(proj)
+    proj(proj),
+    offset(offset)
 {
 }
 
@@ -88,6 +98,22 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                       try_get_attribute<std::string>(header_node, "version"),
                                       georef_node ? std::optional<std::string>(georef_node.text().as_string("")) : std::nullopt);
     this->header.xml_offset = header_node.offset_debug();
+
+    if (const pugi::xml_node offset_node = header_node.child("offset"))
+    {
+        try
+        {
+            this->header.offset.emplace(offset_node.attribute("x").as_double(NAN),
+                                        offset_node.attribute("y").as_double(NAN),
+                                        offset_node.attribute("z").as_double(NAN),
+                                        offset_node.attribute("hdg").as_double(NAN));
+            this->header.offset->xml_offset = offset_node.offset_debug();
+        }
+        catch (const std::exception& ex)
+        {
+            result.errors.push_back({offset_node, ex.what()});
+        }
+    }
 
     // Roads
     if (!odr_node.child("road"))
@@ -178,10 +204,20 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         for (const pugi::xml_node geometry_hdr_node : plan_view_node.children("geometry"))
         {
             const double s = geometry_hdr_node.attribute("s").as_double(NAN);
-            const double hdg = geometry_hdr_node.attribute("hdg").as_double(NAN);
+            double       hdg = geometry_hdr_node.attribute("hdg").as_double(NAN);
             const double length = geometry_hdr_node.attribute("length").as_double(NAN);
             double       x = geometry_hdr_node.attribute("x").as_double(NAN);
             double       y = geometry_hdr_node.attribute("y").as_double(NAN);
+
+            if (this->header.offset)
+            {
+                const double cos_hdg = std::cos(this->header.offset->hdg);
+                const double sin_hdg = std::sin(this->header.offset->hdg);
+                const double x_world = x * cos_hdg - y * sin_hdg + this->header.offset->x;
+                y = x * sin_hdg + y * cos_hdg + this->header.offset->y;
+                x = x_world;
+                hdg += this->header.offset->hdg;
+            }
 
             const pugi::xml_node geometry_node = geometry_hdr_node.first_child();
             const std::string    geometry_type = geometry_node.name();
@@ -304,6 +340,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         }
         if (invalid_cubic)
             continue; // discard road
+
+        if (this->header.offset && this->header.offset->z != 0)
+        {
+            CubicProfile z_offset;
+            z_offset.s_to_poly.emplace(0.0, CubicPoly(this->header.offset->z, 0, 0, 0));
+            road->ref_line.elevation_profile = road->ref_line.elevation_profile.add(z_offset);
+        }
 
         // parse crossfall - has extra attribute side
         const pugi::xml_node lateral_profile_node = road_node.child("lateralProfile");
@@ -639,9 +682,10 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                     for (const pugi::xml_node corner_local_node : outline_node.children("cornerLocal"))
                     {
-                        const Vec3D pt_local{corner_local_node.attribute("u").as_double(NAN),
-                                             corner_local_node.attribute("v").as_double(NAN),
-                                             corner_local_node.attribute("z").as_double(NAN)};
+                        double z = corner_local_node.attribute("z").as_double(NAN);
+                        if (local_road_object_outlines_use_absolute_z && this->header.offset)
+                            z += this->header.offset->z;
+                        const Vec3D pt_local{corner_local_node.attribute("u").as_double(NAN), corner_local_node.attribute("v").as_double(NAN), z};
                         try
                         {
                             road_object_outline.outline.emplace_back(pt_local,
@@ -878,6 +922,8 @@ void OpenDriveMap::reset()
 
 void OpenDriveMap::set_node_parents()
 {
+    if (header.offset)
+        header.offset->set_parent(&header);
     for (auto& [_, road] : id_to_road)
     {
         if (road.predecessor)
