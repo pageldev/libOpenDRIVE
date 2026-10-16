@@ -87,6 +87,7 @@ RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) 
         if (succ_itr == lane_key_to_successors.end())
             continue;
 
+        const double current_node_cost = current_cost_itr->second;
         for (const auto& weighted_successor : succ_itr->second)
         {
             LaneKey neighbor = weighted_successor;
@@ -97,7 +98,7 @@ RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) 
             double current_cost = (neighbor_cost_itr != cost_from_start.end()) ? neighbor_cost_itr->second : std::numeric_limits<double>::max();
 
             // Compute the alternative path cost
-            double alternative_path_cost = current_cost_itr->second + weight;
+            double alternative_path_cost = current_node_cost + weight;
             if (alternative_path_cost < current_cost)
             {
                 // Update cost_from_start
