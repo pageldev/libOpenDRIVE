@@ -21,7 +21,8 @@ WeightedLaneKey::WeightedLaneKey(const std::string& road_id, double lane_section
 
 void RoutingGraph::add_edge(const RoutingGraphEdge& edge)
 {
-    this->edges.insert(edge);
+    if (!this->edges.insert(edge).second)
+        return;
     this->lane_key_to_successors[edge.from].insert(WeightedLaneKey(edge.to, edge.weight));
     this->lane_key_to_predecessors[edge.to].insert(WeightedLaneKey(edge.from, edge.weight));
 }

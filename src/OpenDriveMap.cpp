@@ -1032,103 +1032,74 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 {
     RoutingGraph routing_graph;
 
-    // helper function, uses only road successor/predecessor links, no junction links
-    auto get_connected_lane = [this](const LaneKey& lane, int connected_lane_id, bool predecessor) -> std::optional<LaneKey>
+    auto add_lane_edge = [&routing_graph](const LaneSection& src_section,
+                                          const Lane&        src_lane,
+                                          bool               src_exits_at_start,
+                                          const LaneSection& dst_section,
+                                          const Lane&        dst_lane,
+                                          bool               dst_enters_at_start)
     {
-        const auto id_road_iter = this->id_to_road.find(lane.road_id);
-        if (id_road_iter == this->id_to_road.end())
-            return std::nullopt;
-
-        const Road& road = id_road_iter->second;
-        const auto  lane_section_iter = road.s_to_lane_section.find(lane.lane_section_s);
-        if (lane_section_iter == road.s_to_lane_section.end()) // also catches empty road
-            return std::nullopt;
-
-        // next lane section NOT in the same road
-        const bool at_road_boundary =
-            predecessor ? lane_section_iter == road.s_to_lane_section.begin() : std::next(lane_section_iter) == road.s_to_lane_section.end();
-        if (at_road_boundary)
-        {
-            const std::optional<RoadLink>& road_link = predecessor ? road.predecessor : road.successor;
-            if (!road_link || road_link->type != RoadLink::Type::Road)
-                return std::nullopt;
-            const auto next_road_iter = this->id_to_road.find(road_link->id);
-            if (next_road_iter == this->id_to_road.end())
-                return std::nullopt;
-            const Road& next_road = next_road_iter->second;
-            if (next_road.s_to_lane_section.empty())
-                return std::nullopt;
-            const LaneSection& next_lane_section = (*(road_link->contact_point) == RoadLink::ContactPoint::Start) // Road always has ContactPoint
-                                                       ? next_road.s_to_lane_section.begin()->second
-                                                       : next_road.s_to_lane_section.rbegin()->second;
-            if (next_lane_section.id_to_lane.find(connected_lane_id) != next_lane_section.id_to_lane.end())
-                return LaneKey(next_road.id, next_lane_section.s, connected_lane_id);
-            return std::nullopt;
-        }
-
-        // next lane section in the same road
-        const LaneSection& connected_lane_section = predecessor ? std::prev(lane_section_iter)->second : std::next(lane_section_iter)->second;
-        if (connected_lane_section.id_to_lane.find(connected_lane_id) != connected_lane_section.id_to_lane.end())
-            return LaneKey(lane.road_id, connected_lane_section.s, connected_lane_id);
-        return std::nullopt;
-    };
-
-    auto add_lane_edge = [this, &routing_graph](const LaneKey& src, const LaneKey& dst, bool src_exits_at_start, bool dst_enters_at_start)
-    {
-        const Road&        src_road = this->id_to_road.at(src.road_id);
-        const LaneSection& src_lane_section = src_road.s_to_lane_section.at(src.lane_section_s);
-        const Lane&        src_lane = src_lane_section.id_to_lane.at(src.lane_id);
-        const Road&        dst_road = this->id_to_road.at(dst.road_id);
-        const Lane&        dst_lane = dst_road.s_to_lane_section.at(dst.lane_section_s).id_to_lane.at(dst.lane_id);
-
-        const bool src_is_rht = src_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
-        const bool dst_is_rht = dst_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
-        const bool src_follows_road_dir = src_is_rht ? src.lane_id < 0 : src.lane_id > 0;
-        const bool dst_follows_road_dir = dst_is_rht ? dst.lane_id < 0 : dst.lane_id > 0;
+        const Road& src_road = *get_parent_or_throw<Road>(src_section);
+        const Road& dst_road = *get_parent_or_throw<Road>(dst_section);
+        const bool  src_is_rht = src_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
+        const bool  dst_is_rht = dst_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
+        const bool  src_follows_road_dir = src_is_rht ? src_lane.id < 0 : src_lane.id > 0;
+        const bool  dst_follows_road_dir = dst_is_rht ? dst_lane.id < 0 : dst_lane.id > 0;
 
         if (src_follows_road_dir == src_exits_at_start && src_lane.type != "bidirectional")
             return; // reject edge, would require wrong-way driving
         if (dst_follows_road_dir != dst_enters_at_start && dst_lane.type != "bidirectional")
             return;
 
-        const double lane_length = src_lane_section.get_length();
-        routing_graph.add_edge(RoutingGraphEdge(src, dst, lane_length));
+        const LaneKey src(src_road.id, src_section.s, src_lane.id);
+        const LaneKey dst(dst_road.id, dst_section.s, dst_lane.id);
+        routing_graph.add_edge(RoutingGraphEdge(src, dst, src_section.get_length()));
     };
 
     // Parse Roads
-    for (const auto& [road_id, road] : id_to_road)
+    for (const auto& [_, road] : id_to_road)
     {
         if (road.junction != "-1" && id_to_junction.find(road.junction) == id_to_junction.end() && result)
             result->errors.push_back({&road, fmt::format("junction '{}' not found", road.junction)});
 
-        for (const auto& [s_lane_section, lane_section] : road.s_to_lane_section)
+        for (auto section_iter = road.s_to_lane_section.begin(); section_iter != road.s_to_lane_section.end(); ++section_iter)
         {
-            for (const auto& [lane_id, lane] : lane_section.id_to_lane)
+            const LaneSection& lane_section = section_iter->second;
+            for (const bool predecessor : {true, false})
             {
-                const LaneKey lane_key(road_id, s_lane_section, lane_id);
-
-                if (lane.predecessor)
+                const LaneSection* connected_section = nullptr;
+                bool               connected_at_start = !predecessor;
+                const bool         at_road_boundary =
+                    predecessor ? section_iter == road.s_to_lane_section.begin() : std::next(section_iter) == road.s_to_lane_section.end();
+                if (at_road_boundary)
                 {
-                    const std::optional<LaneKey> predecessor_lane = get_connected_lane(lane_key, *(lane.predecessor), true);
-                    if (predecessor_lane)
-                    {
-                        const bool is_prev_section = predecessor_lane->road_id == road_id && predecessor_lane->lane_section_s < s_lane_section;
-                        const bool contact_at_start = is_prev_section ? false : *road.predecessor->contact_point == RoadLink::ContactPoint::Start;
-                        add_lane_edge(*predecessor_lane, lane_key, contact_at_start, true);
-                        add_lane_edge(lane_key, *predecessor_lane, true, contact_at_start);
-                    }
+                    const std::optional<RoadLink>& road_link = predecessor ? road.predecessor : road.successor;
+                    if (!road_link || road_link->type != RoadLink::Type::Road)
+                        continue;
+                    const auto connected_road_iter = id_to_road.find(road_link->id);
+                    if (connected_road_iter == id_to_road.end() || connected_road_iter->second.s_to_lane_section.empty())
+                        continue;
+                    const Road& connected_road = connected_road_iter->second;
+                    connected_at_start = *road_link->contact_point == RoadLink::ContactPoint::Start;
+                    connected_section =
+                        connected_at_start ? &connected_road.s_to_lane_section.begin()->second : &connected_road.s_to_lane_section.rbegin()->second;
+                }
+                else
+                {
+                    connected_section = predecessor ? &std::prev(section_iter)->second : &std::next(section_iter)->second;
                 }
 
-                if (lane.successor)
+                for (const auto& [_, lane] : lane_section.id_to_lane)
                 {
-                    const std::optional<LaneKey> successor_lane = get_connected_lane(lane_key, *(lane.successor), false);
-                    if (successor_lane)
-                    {
-                        const bool is_next_section = successor_lane->road_id == road_id && successor_lane->lane_section_s > s_lane_section;
-                        const bool contact_at_start = is_next_section ? true : *road.successor->contact_point == RoadLink::ContactPoint::Start;
-                        add_lane_edge(lane_key, *successor_lane, false, contact_at_start);
-                        add_lane_edge(*successor_lane, lane_key, contact_at_start, false);
-                    }
+                    const std::optional<int>& connected_lane_id = predecessor ? lane.predecessor : lane.successor;
+                    if (!connected_lane_id)
+                        continue;
+                    const auto connected_lane_iter = connected_section->id_to_lane.find(*connected_lane_id);
+                    if (connected_lane_iter == connected_section->id_to_lane.end())
+                        continue;
+                    const Lane& connected_lane = connected_lane_iter->second;
+                    add_lane_edge(lane_section, lane, predecessor, *connected_section, connected_lane, connected_at_start);
+                    add_lane_edge(*connected_section, connected_lane, connected_at_start, lane_section, lane, predecessor);
                 }
             }
         }
@@ -1207,21 +1178,24 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                 if (src_lane_iter == incoming_lanesec.id_to_lane.end() || dst_lane_iter == connecting_lanesec.id_to_lane.end())
                     continue;
 
-                const LaneKey src(in_road.id, incoming_lanesec.s, src_lane_iter->second.id);
-                const LaneKey dst(conn_road.id, connecting_lanesec.s, dst_lane_iter->second.id);
-                add_lane_edge(src, dst, in_road_contact_at_start, conn_road_contact_at_start);
+                add_lane_edge(incoming_lanesec,
+                              src_lane_iter->second,
+                              in_road_contact_at_start,
+                              connecting_lanesec,
+                              dst_lane_iter->second,
+                              conn_road_contact_at_start);
             }
 
             // v1.4, §5.5.1.1: if link omitted "all incoming lanes are linked to lanes with identical IDs on the connecting road"
             if (conn.lane_links.empty())
             {
-                for (const auto& [lane_id, _] : incoming_lanesec.id_to_lane)
+                for (const auto& [lane_id, lane] : incoming_lanesec.id_to_lane)
                 {
-                    if (lane_id == 0 || connecting_lanesec.id_to_lane.find(lane_id) == connecting_lanesec.id_to_lane.end())
+                    const auto dst_lane_iter = connecting_lanesec.id_to_lane.find(lane_id);
+                    if (lane_id == 0 || dst_lane_iter == connecting_lanesec.id_to_lane.end())
                         continue;
-                    const LaneKey src(in_road.id, incoming_lanesec.s, lane_id);
-                    const LaneKey dst(conn_road.id, connecting_lanesec.s, lane_id);
-                    add_lane_edge(src, dst, in_road_contact_at_start, conn_road_contact_at_start);
+                    add_lane_edge(
+                        incoming_lanesec, lane, in_road_contact_at_start, connecting_lanesec, dst_lane_iter->second, conn_road_contact_at_start);
                 }
             }
         }
