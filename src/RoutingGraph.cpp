@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <queue>
 #include <utility>
 
@@ -43,29 +44,25 @@ RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) 
     if (from == to)
         return {from};
 
-    // Priority queue to maintain open set
-    std::priority_queue<WeightedLaneKey, std::vector<WeightedLaneKey>, std::greater<odr::WeightedLaneKey>> open_set;
-    // Maps to store costs and previous nodes
-    std::unordered_map<LaneKey, double>  cost_from_start;
-    std::unordered_map<LaneKey, LaneKey> came_from;
+    struct NodeState
+    {
+        double                 cost = std::numeric_limits<double>::infinity();
+        std::optional<LaneKey> previous;
+    };
 
-    // Initialize the start node
-    cost_from_start.emplace(from, 0.0);
+    std::unordered_map<LaneKey, NodeState>                                                                 nodes;
+    std::priority_queue<WeightedLaneKey, std::vector<WeightedLaneKey>, std::greater<odr::WeightedLaneKey>> open_set;
+    nodes[from].cost = 0.0;
     open_set.emplace(from, 0.0);
 
     while (!open_set.empty())
     {
-        // Get the current node with the smallest weight
-        WeightedLaneKey current_weighted = open_set.top();
-        LaneKey         current = current_weighted;
+        const WeightedLaneKey current = open_set.top();
         open_set.pop();
 
-        // Skip stale entries
-        auto current_cost_itr = cost_from_start.find(current);
-        if (current_cost_itr == cost_from_start.end() || current_weighted.weight > current_cost_itr->second)
+        if (current.weight > nodes.at(current).cost) // skip stale entries
             continue;
 
-        // If the goal is reached, reconstruct the path
         if (current == to)
         {
             RoutingPath path;
@@ -73,49 +70,28 @@ RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) 
             while (true)
             {
                 path.push_back(at);
-                auto it = came_from.find(at);
-                if (it == came_from.end())
+                const auto& previous = nodes.at(at).previous;
+                if (!previous)
                     break;
-                at = it->second;
+                at = *previous;
             }
             std::reverse(path.begin(), path.end());
             return path;
         }
 
-        // Get successors of the current node
         auto succ_itr = lane_key_to_successors.find(current);
         if (succ_itr == lane_key_to_successors.end())
             continue;
 
-        const double current_node_cost = current_cost_itr->second;
         for (const auto& weighted_successor : succ_itr->second)
         {
-            LaneKey neighbor = weighted_successor;
-            double  weight = weighted_successor.weight;
-
-            // Check the current cost of the neighbor
-            auto   neighbor_cost_itr = cost_from_start.find(neighbor);
-            double current_cost = (neighbor_cost_itr != cost_from_start.end()) ? neighbor_cost_itr->second : std::numeric_limits<double>::max();
-
-            // Compute the alternative path cost
-            double alternative_path_cost = current_node_cost + weight;
-            if (alternative_path_cost < current_cost)
+            const double alternative_path_cost = current.weight + weighted_successor.weight;
+            auto&        neighbor = nodes[weighted_successor];
+            if (alternative_path_cost < neighbor.cost)
             {
-                // Update cost_from_start
-                if (neighbor_cost_itr == cost_from_start.end())
-                    cost_from_start.emplace(neighbor, alternative_path_cost);
-                else
-                    neighbor_cost_itr->second = alternative_path_cost;
-
-                // Update came_from
-                auto came_from_itr = came_from.find(neighbor);
-                if (came_from_itr == came_from.end())
-                    came_from.emplace(neighbor, current);
-                else
-                    came_from_itr->second = current;
-
-                // Add the neighbor to the open set
-                open_set.emplace(neighbor, alternative_path_cost);
+                neighbor.cost = alternative_path_cost;
+                neighbor.previous = current;
+                open_set.emplace(weighted_successor, alternative_path_cost);
             }
         }
     }
