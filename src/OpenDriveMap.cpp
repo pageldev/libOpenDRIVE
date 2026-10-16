@@ -1199,6 +1199,19 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                 const LaneKey dst(conn_road.id, connecting_lanesec.s, dst_lane_iter->second.id);
                 add_lane_edge(src, dst, in_road_contact_at_start, conn_road_contact_at_start);
             }
+
+            // v1.4, §5.5.1.1: if link omitted "all incoming lanes are linked to lanes with identical IDs on the connecting road"
+            if (conn.lane_links.empty())
+            {
+                for (const auto& [lane_id, _] : incoming_lanesec.id_to_lane)
+                {
+                    if (lane_id == 0 || connecting_lanesec.id_to_lane.find(lane_id) == connecting_lanesec.id_to_lane.end())
+                        continue;
+                    const LaneKey src(in_road.id, incoming_lanesec.s, lane_id);
+                    const LaneKey dst(conn_road.id, connecting_lanesec.s, lane_id);
+                    add_lane_edge(src, dst, in_road_contact_at_start, conn_road_contact_at_start);
+                }
+            }
         }
     }
 
