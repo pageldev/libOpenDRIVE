@@ -50,12 +50,24 @@ struct RoadLink : public OdrNode
         End
     };
 
-    RoadLink(const std::string& id, const std::string& type_str, std::optional<ContactPoint> contact_point);
+    enum class ElementDir
+    {
+        Positive,
+        Negative
+    };
 
-    std::string id;
-    Type        type;
+    RoadLink(const std::string&          element_id,
+             Type                        element_type,
+             std::optional<ContactPoint> contact_point = std::nullopt,
+             std::optional<double>       element_s = std::nullopt,
+             std::optional<ElementDir>   element_dir = std::nullopt);
 
-    std::optional<ContactPoint> contact_point;
+    std::string element_id;
+    Type        element_type;
+
+    std::optional<ContactPoint> contact_point; // takes precedence over element_s when both are present
+    std::optional<double>       element_s;
+    std::optional<ElementDir>   element_dir;
 };
 
 struct Speed : public OdrNode
@@ -77,7 +89,7 @@ public:
 
     Road(const std::string&         id,
          double                     length,
-         const std::string&         junction,
+         std::optional<std::string> junction = std::nullopt,
          std::optional<TrafficRule> traffic_rule = std::nullopt,
          std::optional<std::string> name = std::nullopt);
 
@@ -90,8 +102,8 @@ public:
 
     std::string id;
     double      length;
-    std::string junction;
 
+    std::optional<std::string> junction;
     std::optional<TrafficRule> rule;
     std::optional<std::string> name;
 

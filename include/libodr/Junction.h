@@ -1,5 +1,6 @@
 #pragma once
 #include "libodr/OdrNode.h"
+#include "libodr/Road.h"
 
 #include <cstdint>
 #include <map>
@@ -20,22 +21,32 @@ struct JunctionLaneLink : public OdrNode
 
 struct JunctionConnection : public OdrNode
 {
+    enum class Type
+    {
+        Default,
+        Virtual
+    };
+
     enum class ContactPoint
     {
-        None, // for init
         Start,
         End
     };
 
-    JunctionConnection(const std::string& id,
-                       const std::string& incoming_road,
-                       const std::string& connecting_road,
-                       const std::string& contact_point_str);
+    JunctionConnection(const std::string&          id,
+                       std::optional<std::string>  incoming_road = std::nullopt,
+                       std::optional<std::string>  connecting_road = std::nullopt,
+                       std::optional<ContactPoint> contact_point = std::nullopt,
+                       std::optional<Type>         type = std::nullopt);
 
-    std::string  id;
-    std::string  incoming_road;
-    std::string  connecting_road;
-    ContactPoint contact_point; // contact point on the connectingRoad
+    std::string id;
+
+    std::optional<std::string>  incoming_road;
+    std::optional<std::string>  connecting_road;
+    std::optional<ContactPoint> contact_point; // contact point on the connectingRoad
+    std::optional<Type>         type;
+    std::optional<RoadLink>     predecessor;
+    std::optional<RoadLink>     successor;
 
     std::vector<JunctionLaneLink> lane_links;
 };
@@ -61,11 +72,18 @@ struct JunctionController : public OdrNode
 class Junction : public OdrNode
 {
 public:
-    Junction(const std::string& id, std::optional<std::string> name = std::nullopt);
+    enum class Type
+    {
+        Default,
+        Virtual
+    };
+
+    Junction(const std::string& id, std::optional<std::string> name = std::nullopt, std::optional<Type> type = std::nullopt);
 
     std::string id;
 
     std::optional<std::string> name;
+    std::optional<Type>        type;
 
     std::map<std::string, JunctionConnection> id_to_connection;
     std::map<std::string, JunctionController> id_to_controller;

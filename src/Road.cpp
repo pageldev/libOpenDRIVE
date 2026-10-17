@@ -4,8 +4,6 @@
 #include "libodr/RefLine.h"
 #include "libodr/Utils.hpp"
 
-#include "magic_enum/magic_enum.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -33,20 +31,30 @@ double Crossfall::get(double s, bool on_left_side) const
     return record.poly.evaluate(s);
 }
 
-RoadLink::RoadLink(const std::string& id, const std::string& type_str, std::optional<ContactPoint> contact_point) :
-    id(id), contact_point(contact_point)
+RoadLink::RoadLink(const std::string&          element_id,
+                   Type                        element_type,
+                   std::optional<ContactPoint> contact_point,
+                   std::optional<double>       element_s,
+                   std::optional<ElementDir>   element_dir) :
+    element_id(element_id), element_type(element_type), contact_point(contact_point), element_s(element_s), element_dir(element_dir)
 {
-    std::optional<Type> type = magic_enum::enum_cast<Type>(type_str, magic_enum::case_insensitive);
-    require_or_throw(type.has_value(), "road link type '{}' is invalid", type_str);
-    if (*type == Type::Road)
-        require_or_throw(contact_point.has_value(), "a road link of type 'road' requires a contact point");
-    this->type = *type;
+    require_or_throw(!element_id.empty(), "elementId must not be empty");
+    if (!contact_point)
+    {
+        require_or_throw(!element_s || (std::isfinite(*element_s) && *element_s >= 0), "elementS must be finite and >= to 0");
+        require_or_throw(!element_s || element_dir.has_value(), "elementDir is required when elementS is provided"); // v1.5 §5.3.2.1
+    }
+    if (element_type == Type::Road)
+        require_or_throw(contact_point || element_s, "a road link requires contactPoint or elementS");
 }
 
 Speed::Speed(const std::string& max, const std::string& unit) : max(max), unit(unit) {}
 
-Road::Road(
-    const std::string& id, double length, const std::string& junction, std::optional<TrafficRule> traffic_rule, std::optional<std::string> name) :
+Road::Road(const std::string&         id,
+           double                     length,
+           std::optional<std::string> junction,
+           std::optional<TrafficRule> traffic_rule,
+           std::optional<std::string> name) :
     id(id), length(length), junction(junction), rule(traffic_rule), name(name), ref_line(length)
 {
     require_or_throw(length > 0, "length must be greater than 0 (got {})", length);

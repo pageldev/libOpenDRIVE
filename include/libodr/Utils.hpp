@@ -1,5 +1,6 @@
 #pragma once
 #include "libodr/Math.hpp"
+#include "libodr/Road.h"
 #include "libodr/RoadObject.h"
 
 #include "fmt/format.h"
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -136,24 +138,27 @@ inline bool parse_bool(std::string_view s)
 }
 
 template<typename T>
-std::optional<T> try_get_attribute(const pugi::xml_node& node, const char* attr_name, bool treat_value_zero_as_missing = false)
+std::optional<T> try_get_attribute(const pugi::xml_node& node,
+                                   const char*           attr_name,
+                                   bool                  treat_value_zero_as_missing = false,
+                                   std::optional<T>      value_as_missing = std::nullopt)
 {
     const auto attr = node.attribute(attr_name);
     if (!attr)
         return std::nullopt;
 
     const char* value = attr.value();
+    T           result{};
     if constexpr (std::is_same_v<T, std::string>)
     {
-        return std::string(value);
+        result = value;
     }
     else if constexpr (std::is_same_v<T, bool>)
     {
-        return parse_bool(value);
+        result = parse_bool(value);
     }
     else if constexpr (std::is_arithmetic_v<T>)
     {
-        T           result{};
         const char* end = value + std::strlen(value);
         auto [ptr, ec] = std::from_chars(value, end, result);
         if (ec != std::errc{} || ptr != end)
@@ -161,12 +166,25 @@ std::optional<T> try_get_attribute(const pugi::xml_node& node, const char* attr_
 
         if (treat_value_zero_as_missing && result == T{})
             return std::nullopt;
-        return result;
     }
     else
     {
         static_assert(std::is_same_v<T, void>, "unsupported T");
     }
+
+    if (value_as_missing && result == *value_as_missing)
+        return std::nullopt;
+    return result;
+}
+
+template<typename T>
+std::optional<T>
+try_get_attribute(const pugi::xml_node& node, const char* attr_name, bool treat_value_zero_as_missing, std::initializer_list<T> values_as_missing)
+{
+    std::optional<T> value = try_get_attribute<T>(node, attr_name, treat_value_zero_as_missing);
+    if (value && std::find(values_as_missing.begin(), values_as_missing.end(), *value) != values_as_missing.end())
+        return std::nullopt;
+    return value;
 }
 
 template<typename T>
@@ -176,6 +194,20 @@ std::optional<T> try_get_enum(const pugi::xml_node node, const char* attr_name)
     if (!enum_str)
         return std::nullopt;
     return magic_enum::enum_cast<T>(*enum_str, magic_enum::case_insensitive);
+}
+
+inline std::optional<RoadLink::ElementDir> try_get_element_dir(const pugi::xml_node node, const char* attr_name)
+{
+    const std::optional<std::string> element_dir = try_get_attribute<std::string>(node, attr_name);
+    if (!element_dir)
+        return std::nullopt;
+
+    if (element_dir == "+")
+        return RoadLink::ElementDir::Positive;
+    if (element_dir == "-")
+        return RoadLink::ElementDir::Negative;
+
+    return std::nullopt;
 }
 
 inline std::optional<RoadObject::Orientation> try_get_orientation(const pugi::xml_node node, const char* attr_name)

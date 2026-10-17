@@ -19,8 +19,6 @@ struct RoadSignal : public OdrNode
                double                     t,
                double                     z_offset,
                bool                       is_dynamic,
-               const std::string&         type,
-               const std::string&         subtype,
                RoadObject::Orientation    orientation,
                std::optional<double>      value = std::nullopt,
                std::optional<double>      height = std::nullopt,
@@ -28,6 +26,8 @@ struct RoadSignal : public OdrNode
                std::optional<double>      hOffset = std::nullopt,
                std::optional<double>      pitch = std::nullopt,
                std::optional<double>      roll = std::nullopt,
+               std::optional<std::string> type = std::nullopt,
+               std::optional<std::string> subtype = std::nullopt,
                std::optional<std::string> name = std::nullopt,
                std::optional<std::string> unit = std::nullopt,
                std::optional<std::string> text = std::nullopt,
@@ -49,9 +49,6 @@ struct RoadSignal : public OdrNode
     double z_offset;
     bool   is_dynamic;
 
-    std::string type;
-    std::string subtype;
-
     RoadObject::Orientation orientation;
 
     std::optional<double> value;
@@ -61,6 +58,8 @@ struct RoadSignal : public OdrNode
     std::optional<double> pitch;
     std::optional<double> roll;
 
+    std::optional<std::string> type;
+    std::optional<std::string> subtype;
     std::optional<std::string> name;
     std::optional<std::string> unit;
     std::optional<std::string> text;
