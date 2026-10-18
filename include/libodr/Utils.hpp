@@ -240,4 +240,9 @@ std::optional<int> find_first_gap_in_keys(const std::map<int, T>& map)
     return it->first + 1;
 }
 
+constexpr RoadLink::ElementDir operator!(RoadLink::ElementDir element_dir) noexcept
+{
+    return element_dir == RoadLink::ElementDir::Positive ? RoadLink::ElementDir::Negative : RoadLink::ElementDir::Positive;
+}
+
 } // namespace odr

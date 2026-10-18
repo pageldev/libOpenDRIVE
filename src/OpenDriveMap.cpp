@@ -1122,8 +1122,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
         routing_graph.add_edge(RoutingGraphEdge(src, dst, src_section.get_length()));
     };
 
-    // use_lower_s only needed to properly handle element_s on lane section border
-    auto get_linked_lane_section = [this](const RoadLink& link, bool use_lower_s) -> const LaneSection*
+    auto get_linked_lane_section = [this](const RoadLink& link, bool prefer_previous_at_boundary) -> const LaneSection*
     {
         const auto road_iter = id_to_road.find(link.element_id);
         if (road_iter == id_to_road.end())
@@ -1139,7 +1138,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
         double s = *link.element_s;
         if (!(s >= 0 && s <= road.length)) // s not within road s-range
             return nullptr;
-        if (use_lower_s) // element_s might be at lane section boundary
+        if (prefer_previous_at_boundary) // element_s might be at lane section boundary
             s = std::nextafter(s, 0.0);
         const auto lane_section_iter = road.s_to_lane_section.upper_bound(s); // first element > s
         if (lane_section_iter == road.s_to_lane_section.begin())
@@ -1158,7 +1157,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
             const LaneSection& lane_section = section_iter->second;
             for (const bool successor : {false, true})
             {
-                bool enter_linked_forward = successor;
+                bool enter_linked_at_start = successor;
 
                 const LaneSection* linked_lane_section = nullptr;
                 const bool         is_lane_sec_at_road_boundary =
@@ -1169,12 +1168,15 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                     if (!road_link || road_link->element_type != RoadLink::Type::Road)
                         continue;
                     if (road_link->contact_point)
-                        enter_linked_forward = *road_link->contact_point == RoadLink::ContactPoint::Start;
-                    else if (successor)
-                        enter_linked_forward = road_link->element_dir == RoadLink::ElementDir::Positive;
-                    else
-                        enter_linked_forward = road_link->element_dir == RoadLink::ElementDir::Negative;
-                    linked_lane_section = get_linked_lane_section(*road_link, !enter_linked_forward);
+                        enter_linked_at_start = *road_link->contact_point == RoadLink::ContactPoint::Start;
+                    else // virtual junction
+                    {
+                        if (successor)
+                            enter_linked_at_start = road_link->element_dir == RoadLink::ElementDir::Positive;
+                        else
+                            enter_linked_at_start = road_link->element_dir == RoadLink::ElementDir::Negative;
+                    }
+                    linked_lane_section = get_linked_lane_section(*road_link, !enter_linked_at_start);
                     if (!linked_lane_section)
                     {
                         if (result)
@@ -1194,10 +1196,14 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                         continue;
                     const auto connected_lane_iter = linked_lane_section->id_to_lane.find(*connected_lane_id);
                     if (connected_lane_iter == linked_lane_section->id_to_lane.end())
+                    {
+                        if (result)
+                            result->errors.push_back({&lane, fmt::format("linked lane {} not found in linked lane section", *connected_lane_id)});
                         continue;
-                    const Lane& connected_lane = connected_lane_iter->second;
-                    add_edge_if_allowed(lane_section, lane, successor, *linked_lane_section, connected_lane, enter_linked_forward);
-                    add_edge_if_allowed(*linked_lane_section, connected_lane, !enter_linked_forward, lane_section, lane, !successor);
+                    }
+                    const Lane& linked_lane = connected_lane_iter->second;
+                    add_edge_if_allowed(lane_section, lane, successor, *linked_lane_section, linked_lane, enter_linked_at_start);
+                    add_edge_if_allowed(*linked_lane_section, linked_lane, !enter_linked_at_start, lane_section, lane, !successor);
                 }
             }
         }
@@ -1208,8 +1214,8 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
     {
         for (const auto& [_, junc_conn] : junction.id_to_connection)
         {
-            std::optional<RoadLink> in_link;
-            std::optional<RoadLink> conn_link;
+            std::optional<RoadLink> src_rlink;
+            std::optional<RoadLink> dst_rlink;
 
             const JunctionConnection::Type junction_conn_type = junc_conn.type.value_or(JunctionConnection::Type::Default);
             if (junction_conn_type == JunctionConnection::Type::Default)
@@ -1224,49 +1230,49 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                 }
 
                 const Road& conn_road = road_conn_iter->second;
-                const bool  conn_at_start = junc_conn.contact_point == JunctionConnection::ContactPoint::Start; // ctor requires contactPoint
-                conn_link.emplace(conn_road.id, RoadLink::Type::Road, conn_at_start ? RoadLink::ContactPoint::Start : RoadLink::ContactPoint::End);
+                dst_rlink.emplace(conn_road.id, RoadLink::Type::Road, junc_conn.contact_point);
 
                 const Road& in_road = road_in_iter->second;
-                const auto& link = conn_at_start ? conn_road.predecessor : conn_road.successor;
-                if (link && link->element_type == RoadLink::Type::Road && link->element_id == in_road.id)
+                const auto& rlink = junc_conn.contact_point == JunctionConnection::ContactPoint::Start ? conn_road.predecessor : conn_road.successor;
+                if (rlink && rlink->element_type == RoadLink::Type::Road && in_road.id == rlink->element_id) // check inRoad==connRoad's pre/successor
                 {
-                    in_link = link;
-                    if (!conn_at_start && in_link->element_dir)
-                        in_link->element_dir =
-                            *in_link->element_dir == RoadLink::ElementDir::Positive ? RoadLink::ElementDir::Negative : RoadLink::ElementDir::Positive;
+                    src_rlink = rlink;
+                    if (junc_conn.contact_point == JunctionConnection::ContactPoint::End && src_rlink->element_dir) // ctor requires contactPoint
+                        src_rlink->element_dir = !*src_rlink->element_dir;
                 }
-                else
+                else // fallback for missing/malformed connectingRoad link (wrong type or incomingRoad id) -> infer from incomingRoad's links
                 {
                     const bool junction_is_predecessor = in_road.predecessor && in_road.predecessor->element_type == RoadLink::Type::Junction &&
                                                          in_road.predecessor->element_id == junc_id;
                     const bool junction_is_successor =
                         in_road.successor && in_road.successor->element_type == RoadLink::Type::Junction && in_road.successor->element_id == junc_id;
                     if (junction_is_predecessor != junction_is_successor)
-                        in_link.emplace(
-                            in_road.id, RoadLink::Type::Road, junction_is_predecessor ? RoadLink::ContactPoint::Start : RoadLink::ContactPoint::End);
+                    {
+                        const RoadLink::ContactPoint con_pt = junction_is_predecessor ? RoadLink::ContactPoint::Start : RoadLink::ContactPoint::End;
+                        src_rlink.emplace(in_road.id, RoadLink::Type::Road, con_pt);
+                    }
                 }
-                if (!in_link)
+                if (!src_rlink)
                 {
                     if (result)
-                        result->errors.push_back(
-                            {&junc_conn, fmt::format("contact point of incoming road '{}' could not be determined", in_road.id)});
+                        result->errors.push_back({&junc_conn, fmt::format("could not get contact point for incoming road '{}'", in_road.id)});
                     continue;
                 }
             }
             else
             {
-                in_link = junc_conn.predecessor;
-                conn_link = junc_conn.successor;
+                src_rlink = junc_conn.predecessor;
+                dst_rlink = junc_conn.successor;
             }
 
-            const bool         incoming_forward = in_link->contact_point ? *in_link->contact_point == RoadLink::ContactPoint::End
-                                                                         : in_link->element_dir == RoadLink::ElementDir::Positive;
-            const bool         connecting_forward = conn_link->contact_point ? *conn_link->contact_point == RoadLink::ContactPoint::Start
-                                                                             : conn_link->element_dir == RoadLink::ElementDir::Positive;
-            const LaneSection* incoming_lanesec = get_linked_lane_section(*in_link, incoming_forward);
-            const LaneSection* connecting_lanesec = get_linked_lane_section(*conn_link, !connecting_forward);
-            if (!incoming_lanesec || !connecting_lanesec)
+            const bool src_forward = src_rlink->contact_point ? *src_rlink->contact_point == RoadLink::ContactPoint::End
+                                                              : src_rlink->element_dir == RoadLink::ElementDir::Positive;
+            const bool dst_forward = dst_rlink->contact_point ? *dst_rlink->contact_point == RoadLink::ContactPoint::Start
+                                                              : dst_rlink->element_dir == RoadLink::ElementDir::Positive;
+
+            const LaneSection* src_lanesec = get_linked_lane_section(*src_rlink, src_forward);
+            const LaneSection* dst_lanesec = get_linked_lane_section(*dst_rlink, !dst_forward);
+            if (!src_lanesec || !dst_lanesec)
             {
                 if (result)
                     result->errors.push_back({&junc_conn, "incoming or connecting lane section could not be resolved"});
@@ -1275,25 +1281,26 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 
             for (const JunctionLaneLink& lane_link : junc_conn.lane_links)
             {
-                auto src_lane_iter = incoming_lanesec->id_to_lane.find(lane_link.from);
-                auto dst_lane_iter = connecting_lanesec->id_to_lane.find(lane_link.to);
-
-                if (src_lane_iter == incoming_lanesec->id_to_lane.end() || dst_lane_iter == connecting_lanesec->id_to_lane.end())
+                auto src_lane_iter = src_lanesec->id_to_lane.find(lane_link.from);
+                auto dst_lane_iter = dst_lanesec->id_to_lane.find(lane_link.to);
+                if (src_lane_iter == src_lanesec->id_to_lane.end() || dst_lane_iter == dst_lanesec->id_to_lane.end())
+                {
+                    if (result)
+                        result->errors.push_back({&lane_link, "from or to lane not found"});
                     continue;
-
-                add_edge_if_allowed(
-                    *incoming_lanesec, src_lane_iter->second, incoming_forward, *connecting_lanesec, dst_lane_iter->second, connecting_forward);
+                }
+                add_edge_if_allowed(*src_lanesec, src_lane_iter->second, src_forward, *dst_lanesec, dst_lane_iter->second, dst_forward);
             }
 
             // v1.4, §5.5.1.1: if link omitted "all incoming lanes are linked to lanes with identical IDs on the connecting road"
             if (junc_conn.lane_links.empty())
             {
-                for (const auto& [lane_id, lane] : incoming_lanesec->id_to_lane)
+                for (const auto& [lane_id, lane] : src_lanesec->id_to_lane)
                 {
-                    const auto dst_lane_iter = connecting_lanesec->id_to_lane.find(lane_id);
-                    if (lane_id == 0 || dst_lane_iter == connecting_lanesec->id_to_lane.end())
+                    const auto dst_lane_iter = dst_lanesec->id_to_lane.find(lane_id);
+                    if (lane_id == 0 || dst_lane_iter == dst_lanesec->id_to_lane.end())
                         continue;
-                    add_edge_if_allowed(*incoming_lanesec, lane, incoming_forward, *connecting_lanesec, dst_lane_iter->second, connecting_forward);
+                    add_edge_if_allowed(*src_lanesec, lane, src_forward, *dst_lanesec, dst_lane_iter->second, dst_forward);
                 }
             }
         }

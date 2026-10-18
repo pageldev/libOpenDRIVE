@@ -27,11 +27,7 @@ struct JunctionConnection : public OdrNode
         Virtual
     };
 
-    enum class ContactPoint
-    {
-        Start,
-        End
-    };
+    using ContactPoint = RoadLink::ContactPoint;
 
     JunctionConnection(const std::string&          id,
                        std::optional<std::string>  incoming_road = std::nullopt,
