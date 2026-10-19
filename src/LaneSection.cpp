@@ -3,9 +3,6 @@
 #include "libodr/Road.h"
 #include "libodr/Utils.hpp"
 
-#include <cmath>
-#include <iterator>
-#include <limits>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -23,13 +20,9 @@ double LaneSection::get_end() const
 
     auto lane_section_iter = road.s_to_lane_section.find(this->s);
     require_or_throw(lane_section_iter != road.s_to_lane_section.end(), "no lane section found for s {}", this->s);
+    lane_section_iter++;
 
-    const bool is_last = (lane_section_iter == std::prev(road.s_to_lane_section.end()));
-    if (is_last)
-        return road.length;
-
-    const double s_next = std::next(lane_section_iter)->first;
-    return std::nextafter(s_next, -std::numeric_limits<double>::infinity()); // to be within lane section
+    return lane_section_iter == road.s_to_lane_section.end() ? road.length : lane_section_iter->first;
 }
 
 double LaneSection::get_length() const
@@ -37,30 +30,35 @@ double LaneSection::get_length() const
     return this->get_end() - this->s;
 }
 
-int LaneSection::get_lane_id(double s, double t) const
+int LaneSection::get_lane_id(double s, double t, bool prefer_inner_at_boundary) const
 {
-    // default to 0 so lane #0 is at t=0 if no lane offset is defined
-    if (this->id_to_lane.at(0).outer_border.evaluate(s).value_or(0.0) == t) // exactly on lane #0
+    // use t = 0 for lane 0 if the road has no lane offset
+    if (this->id_to_lane.at(0).outer_border.evaluate(s).value_or(0.0) == t)
         return 0;
 
-    std::map<double /*t*/, int /*id*/> t_outer_border_to_lane_id;
-    for (const auto& [id, lane] : this->id_to_lane)
+    int prev_lane_id = this->id_to_lane.begin()->first;
+    for (const auto& [lane_id, lane] : this->id_to_lane)
     {
         const std::optional<double> t_outer_brdr = lane.outer_border.evaluate(s);
-        require_or_throw(t_outer_brdr.has_value() || id == 0, "lane {} has no outer border at s {}", id, s);
-        t_outer_border_to_lane_id.insert({t_outer_brdr.value_or(0.0), id});
+        require_or_throw(t_outer_brdr.has_value() || lane_id == 0, "lane {} has no outer border at s {}", lane_id, s);
+        const double t_border = t_outer_brdr.value_or(0.0);
+
+        if (lane_id <= 0)
+        {
+            if (t < t_border || (t == t_border && !prefer_inner_at_boundary))
+                return prev_lane_id;
+        }
+        else
+        {
+            if (t < t_border || (t == t_border && prefer_inner_at_boundary))
+                return lane_id;
+        }
+
+        if (lane_id != 0)
+            prev_lane_id = lane_id;
     }
 
-    // lower_bound: first element >= t or past-the-end iterator if none is found
-    auto target_iter = t_outer_border_to_lane_id.lower_bound(t);
-    if (target_iter == t_outer_border_to_lane_id.end())
-        target_iter--; // past outermost boundary -> select outermost lane
-
-    // for t-negative lanes, lower_bound returns the neighboring inner lane (closer to lane ID 0); fix here
-    if (target_iter->second <= 0 && target_iter != t_outer_border_to_lane_id.begin() && t != target_iter->first)
-        target_iter--;
-
-    return target_iter->second;
+    return prev_lane_id;
 }
 
 } // namespace odr

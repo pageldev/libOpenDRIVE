@@ -17,15 +17,15 @@ double Crossfall::get(double s, bool on_left_side) const
     if (this->records.empty())
         return 0;
 
-    auto target_record_iter = this->records.upper_bound(s);
-    if (target_record_iter != this->records.begin())
-        target_record_iter--;
+    auto record_iter = this->records.upper_bound(s);
+    if (record_iter != this->records.begin())
+        record_iter--;
 
-    const Record& record = target_record_iter->second;
+    const Record& record = record_iter->second;
 
     if (on_left_side && record.side == Side::Right)
         return 0;
-    else if (!on_left_side && record.side == Side::Left)
+    if (!on_left_side && record.side == Side::Left)
         return 0;
 
     return record.poly.evaluate(s);
@@ -60,11 +60,12 @@ Road::Road(const std::string&         id,
     require_or_throw(length > 0, "length must be greater than 0 (got {})", length);
 }
 
-const LaneSection* Road::get_lane_section(double s) const
+const LaneSection* Road::get_lane_section(double s, bool prefer_previous_at_boundary) const
 {
     require_or_throw(!(this->s_to_lane_section.empty()), "road has no lane sections");
 
-    auto lane_section_iter = this->s_to_lane_section.upper_bound(s); // first element > s
+    // at boundary use lower_bound (>= s) for the previous section or upper_bound (> s) for the next section
+    auto lane_section_iter = prefer_previous_at_boundary ? this->s_to_lane_section.lower_bound(s) : this->s_to_lane_section.upper_bound(s);
     if (lane_section_iter != this->s_to_lane_section.begin())
         lane_section_iter--;
     require_or_throw(s >= lane_section_iter->first, "s must not be before lane section start {} (got {})", lane_section_iter->first, s);
@@ -72,9 +73,9 @@ const LaneSection* Road::get_lane_section(double s) const
     return &lane_section_iter->second;
 }
 
-LaneSection* Road::get_lane_section(double s)
+LaneSection* Road::get_lane_section(double s, bool prefer_previous_at_boundary)
 {
-    return const_cast<LaneSection*>(static_cast<const Road&>(*this).get_lane_section(s));
+    return const_cast<LaneSection*>(static_cast<const Road&>(*this).get_lane_section(s, prefer_previous_at_boundary));
 }
 
 Vec3D Road::get_xyz(double s, double t, double h, Vec3D* _e_s, Vec3D* _e_t, Vec3D* _e_h, bool allow_extrapolate) const

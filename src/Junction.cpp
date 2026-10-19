@@ -18,7 +18,7 @@ JunctionConnection::JunctionConnection(const std::string&          id,
     require_or_throw(!id.empty(), "id must not be empty");
     if (type.value_or(Type::Default) == Type::Default)
     {
-        require_or_throw(incoming_road && !incoming_road->empty(), "incomingRoad is required for a default connection");
+        require_or_throw(!incoming_road || !incoming_road->empty(), "incomingRoad must not be empty");
         require_or_throw(connecting_road && !connecting_road->empty(), "connectingRoad is required for a default connection");
         require_or_throw(contact_point.has_value(), "contactPoint is required for a default connection");
     }

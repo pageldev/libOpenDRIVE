@@ -11,11 +11,10 @@ struct LaneSection : public OdrNode
 {
     LaneSection(double s);
 
-    double get_end() const;
+    double get_end() const; // end is next lane section's start
     double get_length() const;
 
-    // if t falls on a lane boundary, the inner lane (closer to lane #0) is returned
-    int get_lane_id(double s, double t) const;
+    int get_lane_id(double s, double t, bool prefer_inner_at_boundary = true) const;
 
     double s;
 

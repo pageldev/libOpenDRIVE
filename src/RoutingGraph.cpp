@@ -1,76 +1,96 @@
 #include "libodr/RoutingGraph.h"
-#include "libodr/Utils.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <optional>
 #include <queue>
+#include <unordered_set>
 #include <utility>
 
 namespace odr
 {
 
-RoutingGraphEdge::RoutingGraphEdge(LaneKey from, LaneKey to, double weight) : from(from), to(to), weight(weight) {}
+RoutingPosition::RoutingPosition(const LaneKey& lane_key, double s, bool forward) : lane_key(lane_key), s(s), forward(forward) {}
 
-WeightedLaneKey::WeightedLaneKey(const LaneKey& lane_key, double weight) : LaneKey(lane_key), weight(weight) {}
-
-WeightedLaneKey::WeightedLaneKey(const std::string& road_id, double lane_section_s, int lane_id, double weight) :
-    LaneKey(road_id, lane_section_s, lane_id), weight(weight)
-{
-}
+RoutingGraphEdge::RoutingGraphEdge(const RoutingPosition& from, const RoutingPosition& to) : from(from), to(to) {}
 
 void RoutingGraph::add_edge(const RoutingGraphEdge& edge)
 {
-    if (!this->edges.insert(edge).second)
-        return;
-    this->lane_key_to_successors[edge.from].insert(WeightedLaneKey(edge.to, edge.weight));
-    this->lane_key_to_predecessors[edge.to].insert(WeightedLaneKey(edge.from, edge.weight));
+    auto& successors = this->lane_key_to_successors[edge.from.lane_key];
+    for (const std::size_t edge_index : successors)
+    {
+        const RoutingGraphEdge& existing = this->edges[edge_index];
+        if (existing.from == edge.from && existing.to == edge.to)
+            return;
+    }
+    successors.push_back(this->edges.size());
+    this->lane_key_to_predecessors[edge.to.lane_key].push_back(this->edges.size());
+    this->edges.push_back(edge);
 }
 
 std::vector<LaneKey> RoutingGraph::get_lane_successors(const LaneKey& lane_key) const
 {
-    std::unordered_set<WeightedLaneKey> res = try_get_val(this->lane_key_to_successors, lane_key, std::unordered_set<WeightedLaneKey>{});
-    std::vector<LaneKey>                successor_lane_keys(res.begin(), res.end());
-    return successor_lane_keys;
+    const auto iter = this->lane_key_to_successors.find(lane_key);
+    if (iter == this->lane_key_to_successors.end())
+        return {};
+    std::unordered_set<LaneKey> successors;
+    for (const std::size_t edge_index : iter->second)
+        successors.insert(this->edges[edge_index].to.lane_key);
+    return {successors.begin(), successors.end()};
 }
 
 std::vector<LaneKey> RoutingGraph::get_lane_predecessors(const LaneKey& lane_key) const
 {
-    std::unordered_set<WeightedLaneKey> res = try_get_val(this->lane_key_to_predecessors, lane_key, std::unordered_set<WeightedLaneKey>{});
-    std::vector<LaneKey>                predecessor_lane_keys(res.begin(), res.end());
-    return predecessor_lane_keys;
+    const auto iter = this->lane_key_to_predecessors.find(lane_key);
+    if (iter == this->lane_key_to_predecessors.end())
+        return {};
+    std::unordered_set<LaneKey> predecessors;
+    for (const std::size_t edge_index : iter->second)
+        predecessors.insert(this->edges[edge_index].from.lane_key);
+    return {predecessors.begin(), predecessors.end()};
 }
+
 RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) const
 {
     if (from == to)
         return {from};
+    const auto lane_end_iter = this->lane_key_to_end_s.find(from);
+    if (lane_end_iter == this->lane_key_to_end_s.end())
+        return {};
 
     struct NodeState
     {
-        double                 cost = std::numeric_limits<double>::infinity();
-        std::optional<LaneKey> previous;
+        double                         cost = std::numeric_limits<double>::infinity();
+        std::optional<RoutingPosition> previous;
     };
 
-    std::unordered_map<LaneKey, NodeState>                                                                 nodes;
-    std::priority_queue<WeightedLaneKey, std::vector<WeightedLaneKey>, std::greater<odr::WeightedLaneKey>> open_set;
-    nodes[from].cost = 0.0;
-    open_set.emplace(from, 0.0);
+    using QueueEntry = std::pair<double, RoutingPosition>;
+    const auto compare = [](const QueueEntry& lhs, const QueueEntry& rhs) { return lhs.first > rhs.first; };
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>, decltype(compare)> open_set(compare);
+    std::unordered_map<RoutingPosition, NodeState>                              nodes;
+    for (const bool forward : {false, true})
+    {
+        const RoutingPosition entry(from, forward ? from.lane_section_s : lane_end_iter->second, forward);
+        nodes[entry].cost = 0.0;
+        open_set.emplace(0.0, entry);
+    }
 
     while (!open_set.empty())
     {
-        const WeightedLaneKey current = open_set.top();
+        const auto [cost, current] = open_set.top();
         open_set.pop();
 
-        if (current.weight > nodes.at(current).cost) // skip stale entries
+        if (cost > nodes.at(current).cost) // skip stale entries
             continue;
 
-        if (current == to)
+        if (current.lane_key == to)
         {
-            RoutingPath path;
-            LaneKey     at = to;
+            RoutingPath     path;
+            RoutingPosition at = current;
             while (true)
             {
-                path.push_back(at);
+                if (path.empty() || path.back() != at.lane_key)
+                    path.push_back(at.lane_key);
                 const auto& previous = nodes.at(at).previous;
                 if (!previous)
                     break;
@@ -80,19 +100,24 @@ RoutingPath RoutingGraph::shortest_path(const LaneKey& from, const LaneKey& to) 
             return path;
         }
 
-        auto succ_itr = lane_key_to_successors.find(current);
-        if (succ_itr == lane_key_to_successors.end())
+        const auto successors = this->lane_key_to_successors.find(current.lane_key);
+        if (successors == this->lane_key_to_successors.end())
             continue;
 
-        for (const auto& weighted_successor : succ_itr->second)
+        for (const std::size_t edge_index : successors->second)
         {
-            const double alternative_path_cost = current.weight + weighted_successor.weight;
-            auto&        neighbor = nodes[weighted_successor];
+            const RoutingGraphEdge& edge = this->edges[edge_index];
+            const double            distance = current.forward ? edge.from.s - current.s : current.s - edge.from.s;
+            if (edge.from.forward != current.forward || distance < 0.0)
+                continue; // connection is behind us or requires reversing direction
+
+            const double alternative_path_cost = cost + distance;
+            auto&        neighbor = nodes[edge.to];
             if (alternative_path_cost < neighbor.cost)
             {
                 neighbor.cost = alternative_path_cost;
                 neighbor.previous = current;
-                open_set.emplace(weighted_successor, alternative_path_cost);
+                open_set.emplace(alternative_path_cost, edge.to);
             }
         }
     }
