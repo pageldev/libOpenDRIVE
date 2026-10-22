@@ -12,7 +12,6 @@ namespace odr
 {
 
 RoadSignal::RoadSignal(const std::string&         id,
-                       const std::string&         road_id,
                        double                     s,
                        double                     t,
                        double                     z_offset,
@@ -31,7 +30,6 @@ RoadSignal::RoadSignal(const std::string&         id,
                        std::optional<std::string> text,
                        std::optional<std::string> country) :
     id(id),
-    road_id(road_id),
     s(s),
     t(t),
     z_offset(z_offset),

@@ -14,7 +14,6 @@ namespace odr
 struct RoadSignal : public OdrNode
 {
     RoadSignal(const std::string&         id,
-               const std::string&         road_id,
                double                     s,
                double                     t,
                double                     z_offset,
@@ -42,7 +41,6 @@ struct RoadSignal : public OdrNode
     static Mesh3D get_box(double width, double length, double height);
 
     std::string id;
-    std::string road_id;
 
     double s;
     double t;

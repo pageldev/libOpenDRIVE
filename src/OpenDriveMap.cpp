@@ -764,7 +764,6 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 try
                 {
                     road_signal.emplace(*signal_id,
-                                        *road_id,
                                         signal_node.attribute("s").as_double(NAN),
                                         signal_node.attribute("t").as_double(NAN),
                                         signal_node.attribute("zOffset").as_double(0.0), // default to 0, often treated as optional
