@@ -37,7 +37,6 @@ struct ParamPoly3 : public RoadGeometry
     Vec2D derivative(double s) const override;
 
     double        aU = 0, bU = 0, cU = 0, dU = 0, aV = 0, bV = 0, cV = 0, dV = 0;
-    PRange        p_range = PRange::Normalized;
     CubicBezier2D cubic_bezier;
 };
 

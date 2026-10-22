@@ -24,7 +24,7 @@ ParamPoly3::ParamPoly3(double s,
                        double cV,
                        double dV,
                        PRange p_range) :
-    RoadGeometry(s, x, y, hdg, length), aU(aU), bU(bU), cU(cU), dU(dU), aV(aV), bV(bV), cV(cV), dV(dV), p_range(p_range)
+    RoadGeometry(s, x, y, hdg, length), aU(aU), bU(bU), cU(cU), dU(dU), aV(aV), bV(bV), cV(cV), dV(dV)
 {
     require_or_throw(!std::isnan(aU), "aU must not be NaN");
     require_or_throw(!std::isnan(bU), "bU must not be NaN");
