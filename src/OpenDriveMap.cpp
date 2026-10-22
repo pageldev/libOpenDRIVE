@@ -1071,14 +1071,12 @@ Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, bool extrude
     {
         for (const auto& [_, lanesec] : road.s_to_lane_section)
         {
-            const double s_lanesec_end = lanesec.get_end();
             for (const auto& [_, lane] : lanesec.id_to_lane)
             {
                 lanes_mesh.add_mesh(lane.get_mesh(eps));
 
-                const std::vector<SingleRoadMark> roadmarks = lane.get_roadmarks(lanesec.s, s_lanesec_end);
-                for (const SingleRoadMark& roadmark : roadmarks)
-                    roadmarks_mesh.add_mesh(lane.get_roadmark_mesh(roadmark, eps, enforce_road_bounds));
+                for (const auto& [_, roadmark] : lane.s_to_road_mark)
+                    roadmarks_mesh.add_mesh(roadmark.get_mesh(eps, enforce_road_bounds));
             }
         }
 

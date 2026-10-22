@@ -1,4 +1,5 @@
 #pragma once
+#include "libodr/Mesh.h"
 #include "libodr/OdrNode.h"
 
 #include <optional>
@@ -50,6 +51,8 @@ struct RoadMark : public OdrNode
              std::optional<std::string> material = std::nullopt,
              std::optional<std::string> lane_change = std::nullopt);
 
+    Mesh3D get_mesh(double eps, bool enforce_road_bounds = false) const;
+
     static constexpr double StandardWidth = 0.12;
     static constexpr double BoldWidth = 0.25;
 
@@ -66,18 +69,6 @@ struct RoadMark : public OdrNode
     std::optional<std::string> lane_change;
 
     std::optional<RoadMarkType> type_elem;
-};
-
-struct SingleRoadMark
-{
-    SingleRoadMark(double s_start, double s_end, double t_offset, double width, const std::string& type) noexcept;
-
-    double s_start;
-    double s_end;
-    double t_offset;
-    double width;
-
-    std::string type;
 };
 
 } // namespace odr

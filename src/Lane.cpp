@@ -2,7 +2,6 @@
 #include "libodr/LaneSection.h"
 #include "libodr/Mesh.h"
 #include "libodr/Road.h"
-#include "libodr/RoadMark.h"
 #include "libodr/Sampler.h"
 #include "libodr/Utils.hpp"
 
@@ -123,95 +122,6 @@ Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
     if (outline_indices)
         *outline_indices = get_triangle_strip_outline_indices<uint32_t>(mesh.vertices.size());
     return mesh;
-}
-
-Mesh3D Lane::get_roadmark_mesh(const SingleRoadMark& roadmark, double eps, bool enforce_road_bounds) const
-{
-    if (is_zero(roadmark.width))
-        return Mesh3D{};
-
-    const std::set<double> s_samples = LaneSampler(*this).get_border_s_samples(roadmark.s_start, roadmark.s_end, roadmark.t_offset, eps);
-
-    Mesh3D out_mesh;
-    for (const double s : s_samples)
-    {
-        Vec3D                       vn_edge_a{0, 0, 0};
-        const std::optional<double> t_lane_outer_border = this->outer_border.evaluate(s);
-        require_or_throw(t_lane_outer_border.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s);
-        const double t_edge_a = t_lane_outer_border.value_or(0.0) + roadmark.width * 0.5 + roadmark.t_offset;
-        out_mesh.vertices.push_back(this->get_surface_pt(s, t_edge_a, &vn_edge_a, !enforce_road_bounds));
-        out_mesh.normals.push_back(vn_edge_a);
-
-        Vec3D        vn_edge_b{0, 0, 0};
-        const double t_edge_b = t_edge_a - roadmark.width;
-        out_mesh.vertices.push_back(this->get_surface_pt(s, t_edge_b, &vn_edge_b, !enforce_road_bounds));
-        out_mesh.normals.push_back(vn_edge_b);
-    }
-
-    const std::size_t num_pts = out_mesh.vertices.size();
-    for (std::size_t idx = 3; idx < num_pts; idx += 2)
-    {
-        std::array<size_t, 6> indicies_patch = {idx - 3, idx, idx - 1, idx - 3, idx - 2, idx};
-        out_mesh.indices.insert(out_mesh.indices.end(), indicies_patch.begin(), indicies_patch.end());
-    }
-
-    return out_mesh;
-}
-
-std::vector<SingleRoadMark> Lane::get_roadmarks(double s_start, double s_end) const
-{
-    if ((s_start == s_end) || this->s_to_road_mark.empty())
-        return {};
-
-    // OpenDRIVE Format Specification, Rev. 1.8.1, 11.8 Road markings:
-    // "The <roadMark> elements of a lane shall remain valid until another <roadMark> element starts or the lane section ends."
-    auto rm_iter_start = this->s_to_road_mark.upper_bound(s_start); // first element > s
-    if (rm_iter_start != this->s_to_road_mark.begin())
-        rm_iter_start--;
-    auto rm_iter_end = this->s_to_road_mark.lower_bound(s_end); // first element >= s
-
-    std::vector<SingleRoadMark> roadmarks;
-    for (auto rm_iter = rm_iter_start; rm_iter != rm_iter_end; rm_iter++)
-    {
-        const double    s_road_mark = rm_iter->first;
-        const RoadMark& roadmark = rm_iter->second;
-
-        double width = RoadMark::StandardWidth;
-        if (roadmark.width)
-            width = roadmark.width.value();
-        else if (roadmark.weight.value_or("standard") == "bold")
-            width = RoadMark::BoldWidth;
-
-        const double s_end_road_mark = (std::next(rm_iter) == rm_iter_end) ? s_end : std::min(std::next(rm_iter)->first, s_end);
-
-        if (roadmark.type_elem)
-        {
-            for (const RoadMarkLine& rm_line : roadmark.type_elem->lines)
-            {
-                if (is_zero(rm_line.length))
-                    continue;
-
-                width = rm_line.width.value_or(width);
-                const double space = rm_line.space.value_or(0);
-
-                const double s_road_mark_line = s_road_mark + rm_line.s_offset;
-                for (double s_single_road_mark = s_road_mark_line; s_single_road_mark < s_end_road_mark;
-                     s_single_road_mark += (rm_line.length + space))
-                {
-                    const double s_end_single_road_mark = std::min(s_end, s_single_road_mark + rm_line.length);
-                    roadmarks.emplace_back(s_single_road_mark, s_end_single_road_mark, rm_line.t_offset, width, roadmark.type);
-                    if (is_zero(space)) // treat roadMark::type::line with space = 0 as single roadmark
-                        break;
-                }
-            }
-        }
-        else
-        {
-            roadmarks.emplace_back(std::max(s_road_mark, s_start), s_end_road_mark, 0, width, roadmark.type);
-        }
-    }
-
-    return roadmarks;
 }
 
 } // namespace odr

@@ -59,17 +59,13 @@ struct Lane : public OdrNode
     Vec3D get_surface_pt(double s, double t, Vec3D* vn = nullptr, bool allow_extrapolate = true) const;
 
     Mesh3D get_mesh(double eps, std::vector<uint32_t>* outline_indices = nullptr) const;
-    Mesh3D get_roadmark_mesh(const SingleRoadMark& roadmark, double eps, bool enforce_road_bounds = false) const;
-
-    std::vector<SingleRoadMark> get_roadmarks(double s_start, double s_end) const;
 
     int id;
 
-    std::optional<std::string> type; // required but can be treated as optional
-
-    std::optional<bool> level;
-    std::optional<int>  predecessor;
-    std::optional<int>  successor;
+    std::optional<std::string> type;
+    std::optional<bool>        level;
+    std::optional<int>         predecessor;
+    std::optional<int>         successor;
 
     CubicProfile lane_width;
     CubicProfile outer_border;

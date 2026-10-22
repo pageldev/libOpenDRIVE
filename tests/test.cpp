@@ -158,8 +158,8 @@ TEST_CASE_METHOD(OpenDriveFixture, "Basic OpenDriveMap check", "[xodr]")
             REQUIRE(s_end > s_start);
             for (const auto& [_, lane] : ls.id_to_lane)
             {
-                std::vector<odr::SingleRoadMark> roadmarks = lane.get_roadmarks(s_start, s_end);
-                (void)roadmarks; // silence unused var if not checked
+                for (const auto& [_, roadmark] : lane.s_to_road_mark)
+                    REQUIRE_NOTHROW(roadmark.get_mesh(0.1));
             }
         }
     }
