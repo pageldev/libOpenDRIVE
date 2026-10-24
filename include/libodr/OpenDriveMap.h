@@ -79,7 +79,7 @@ struct RoutingParseResult
     std::vector<RoutingParseError> errors;
 };
 
-class OpenDriveMap
+class OpenDriveMap : public OdrNode
 {
 public:
     OpenDriveMap() = default;

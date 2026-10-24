@@ -82,6 +82,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 {
     XodrParseResult      result;
     const pugi::xml_node odr_node = xml_doc.child("OpenDRIVE");
+    this->xml_offset = odr_node.offset_debug();
 
     const pugi::xml_node header_node = odr_node.child("header");
     const pugi::xml_node georef_node = header_node.child("geoReference");
@@ -989,10 +990,13 @@ void OpenDriveMap::reset()
 
 void OpenDriveMap::set_node_parents()
 {
+    set_parent(nullptr);
+    header.set_parent(this);
     if (header.offset)
         header.offset->set_parent(&header);
     for (auto& [_, road] : id_to_road)
     {
+        road.set_parent(this);
         if (road.predecessor)
             road.predecessor->set_parent(&road);
         if (road.successor)
@@ -1042,6 +1046,7 @@ void OpenDriveMap::set_node_parents()
     }
     for (auto& [_, junction] : id_to_junction)
     {
+        junction.set_parent(this);
         for (auto& [_, connection] : junction.id_to_connection)
         {
             connection.set_parent(&junction);
