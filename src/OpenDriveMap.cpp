@@ -983,6 +983,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
     return result;
 }
 
+std::string OpenDriveMap::get_version() const
+{
+    if (!this->header.rev_major || !this->header.rev_minor)
+        return "";
+    return fmt::format("{}.{}", *this->header.rev_major, *this->header.rev_minor);
+}
+
 void OpenDriveMap::reset()
 {
     *this = OpenDriveMap{};
