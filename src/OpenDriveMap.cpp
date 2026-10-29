@@ -1071,7 +1071,16 @@ void OpenDriveMap::set_node_parents()
     }
 }
 
-Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, bool extrude_zero_height_lines, std::vector<std::string>* warnings) const
+Mesh3D OpenDriveMap::get_mesh(double                    eps,
+                              double                    default_object_height,
+                              double                    default_object_z_offset,
+                              double                    default_object_cube_size,
+                              double                    default_signal_width,
+                              double                    default_signal_height,
+                              double                    default_signal_thickness,
+                              bool                      enforce_road_bounds,
+                              bool                      extrude_zero_height_lines,
+                              std::vector<std::string>* warnings) const
 {
     Mesh3D lanes_mesh;
     Mesh3D roadmarks_mesh;
@@ -1092,10 +1101,17 @@ Mesh3D OpenDriveMap::get_mesh(double eps, bool enforce_road_bounds, bool extrude
         }
 
         for (const auto& [_, road_object] : road.id_to_object)
-            road_objects_mesh.add_mesh(road_object.get_mesh(eps, 0, 0, enforce_road_bounds, extrude_zero_height_lines, warnings));
+            road_objects_mesh.add_mesh(road_object.get_mesh(eps,
+                                                            default_object_height,
+                                                            default_object_z_offset,
+                                                            default_object_cube_size,
+                                                            enforce_road_bounds,
+                                                            extrude_zero_height_lines,
+                                                            warnings));
 
         for (const auto& [_, road_signal] : road.id_to_signal)
-            road_signals_mesh.add_mesh(road_signal.get_mesh(enforce_road_bounds, warnings));
+            road_signals_mesh.add_mesh(
+                road_signal.get_mesh(default_signal_width, default_signal_height, default_signal_thickness, enforce_road_bounds, warnings));
     }
 
     Mesh3D out_mesh;

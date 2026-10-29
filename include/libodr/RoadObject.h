@@ -117,6 +117,7 @@ struct RoadObject : public OdrNode
     Mesh3D get_mesh(double                    eps,
                     double                    default_h = 0,
                     double                    default_z_offset = 0,
+                    double                    default_cube_size = 1.0,
                     bool                      enforce_road_bounds = false,
                     bool                      extrude_zero_height_lines = true,
                     std::vector<std::string>* warnings = nullptr) const;

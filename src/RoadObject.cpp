@@ -178,6 +178,7 @@ Mesh3D RoadObject::get_cube(double w, double l, double h)
 Mesh3D RoadObject::get_mesh(double                    eps,
                             double                    default_h,
                             double                    default_z_offset,
+                            double                    default_cube_size,
                             bool                      enforce_road_bounds,
                             bool                      extrude_zero_height_lines,
                             std::vector<std::string>* warnings) const
@@ -249,7 +250,7 @@ Mesh3D RoadObject::get_mesh(double                    eps,
                 {
                     if (warnings)
                         warnings->push_back("object has neither a radius nor both length and width: using a default cube");
-                    single_road_obj_mesh = RoadObject::get_cube(0.1, 0.1, 0.1);
+                    single_road_obj_mesh = RoadObject::get_cube(default_cube_size, default_cube_size, default_cube_size);
                 }
 
                 Vec3D       e_s, e_t, e_h;

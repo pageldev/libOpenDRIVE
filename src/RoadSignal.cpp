@@ -70,7 +70,8 @@ Mesh3D RoadSignal::get_box(double w, double l, double h)
                   {});
 }
 
-Mesh3D RoadSignal::get_mesh(bool enforce_road_bounds, std::vector<std::string>* warnings) const
+Mesh3D RoadSignal::get_mesh(
+    double default_width, double default_height, double default_thickness, bool enforce_road_bounds, std::vector<std::string>* warnings) const
 {
     const Road& road = *get_parent_or_throw<Road>(*this);
 
@@ -78,10 +79,10 @@ Mesh3D RoadSignal::get_mesh(bool enforce_road_bounds, std::vector<std::string>* 
         warnings->push_back("signal has neither height nor width: using a default sign");
 
     const Mat3D  rot_mat = EulerAnglesToMatrix<double>(this->roll.value_or(0), this->pitch.value_or(0), this->hOffset.value_or(0));
-    const double height = this->height.value_or(DefaultHeight);
-    const double width = this->width.value_or(DefaultWidth);
+    const double height = this->height.value_or(default_height);
+    const double width = this->width.value_or(default_width);
 
-    Mesh3D mesh = get_box(width, Thickness, height);
+    Mesh3D mesh = get_box(width, default_thickness, height);
 
     Vec3D       e_s, e_t, e_h;
     const Vec3D p0 = road.get_xyz(this->s, this->t, this->z_offset, &e_s, &e_t, &e_h, !enforce_road_bounds);

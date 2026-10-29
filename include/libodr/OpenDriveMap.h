@@ -102,8 +102,16 @@ public:
 
     std::string get_version() const;
 
-    Mesh3D
-    get_mesh(double eps, bool enforce_road_bounds = false, bool extrude_zero_height_lines = true, std::vector<std::string>* warnings = nullptr) const;
+    Mesh3D       get_mesh(double                    eps,
+                          double                    default_object_height = 0,
+                          double                    default_object_z_offset = 0,
+                          double                    default_object_cube_size = 1.0,
+                          double                    default_signal_width = 0.6,
+                          double                    default_signal_height = 0.6,
+                          double                    default_signal_thickness = 0.003,
+                          bool                      enforce_road_bounds = false,
+                          bool                      extrude_zero_height_lines = true,
+                          std::vector<std::string>* warnings = nullptr) const;
     RoutingGraph get_routing_graph(RoutingParseResult* result = nullptr) const;
 
     OpenDriveMapHeader header;
