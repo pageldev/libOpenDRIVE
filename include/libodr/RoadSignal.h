@@ -34,7 +34,7 @@ struct RoadSignal : public OdrNode
 
     Mesh3D get_mesh(bool enforce_road_bounds = false, std::vector<std::string>* warnings = nullptr) const;
 
-    static constexpr double Thickness = 0.2;
+    static constexpr double Thickness = 0.003;
     static constexpr double DefaultWidth = 0.6;
     static constexpr double DefaultHeight = 0.6;
 
