@@ -89,10 +89,8 @@ IntervalBounds get_road_interval_bounds(const Road& road, double s_start, double
     const CubicBounds&    elevation = ref_line_bounds.elevation;
     const GeometryBounds& geometry = ref_line_bounds.geometry;
 
-    const double tangent_d1 = std::hypot(geometry.tangent_d1, elevation.d2);
-    const double tangent_d2 = std::hypot(geometry.tangent_d2, elevation.d3);
-    const double es_d1 = tangent_d1 / geometry.speed_lower;
-    const double es_d2 = tangent_d2 / geometry.speed_lower + 3 * tangent_d1 * tangent_d1 / (geometry.speed_lower * geometry.speed_lower);
+    const double es_d1 = std::hypot(geometry.lateral_d1, elevation.d2);
+    const double es_d2 = std::hypot(geometry.lateral_d2, elevation.d3) + 3 * es_d1 * es_d1;
     const double base_d1 = es_d1 + geometry.lateral_d1;
     const double base_d2 = es_d2 + geometry.lateral_d2 + 2 * es_d1 * geometry.lateral_d1;
     interval.frame_d1 = interval.theta.d1 + base_d1;

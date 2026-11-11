@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -29,6 +30,7 @@ void Mesh3D::add_mesh(const Mesh3D& other)
 std::string Mesh3D::get_obj() const
 {
     std::stringstream ss_obj;
+    ss_obj.precision(std::numeric_limits<double>::max_digits10);
     for (const Vec3D& vt : this->vertices)
         ss_obj << "v " << vt[0] << ' ' << vt[1] << ' ' << vt[2] << std::endl;
     for (const Vec3D& vn : this->normals)
