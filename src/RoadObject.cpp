@@ -131,7 +131,8 @@ Mesh3D RoadObject::get_cylinder(double eps, double radius, double height)
 
     const double eps_adj = 0.5 * eps; // reduce eps a bit, cylinders more subsceptible to low resolution
     const double eps_angle =
-        (radius <= eps_adj) ? M_PI / 6 : std::acos((radius * radius - 4 * radius * eps_adj + 2 * eps_adj * eps_adj) / (radius * radius));
+        (radius <= eps_adj) ? M_PI / 6
+                            : std::min(M_PI / 6, std::acos((radius * radius - 4 * radius * eps_adj + 2 * eps_adj * eps_adj) / (radius * radius)));
 
     std::vector<double> angles;
     for (double alpha = 0; alpha < 2 * M_PI; alpha += eps_angle)
