@@ -56,7 +56,7 @@ struct Lane : public OdrNode
 {
     Lane(int id, std::optional<std::string> type = std::nullopt, std::optional<bool> level = std::nullopt);
 
-    Vec3D get_surface_pt(double s, double t, Vec3D* vn = nullptr, bool allow_extrapolate = true) const;
+    Vec3D get_surface_pt(double s, double t, bool allow_extrapolate = true) const;
 
     Mesh3D get_mesh(double eps, std::vector<uint32_t>* outline_indices = nullptr) const;
 

@@ -127,7 +127,9 @@ Mesh3D RoadObject::get_cylinder(double eps, double radius, double height)
     const double z_bottom = std::min(0.0, height);
     const double z_top = std::max(0.0, height);
     cylinder_mesh.vertices.push_back({0, 0, z_bottom});
+    cylinder_mesh.st_coordinates.push_back({0, 0});
     cylinder_mesh.vertices.push_back({0, 0, z_top});
+    cylinder_mesh.st_coordinates.push_back({0, 0});
 
     const double eps_adj = 0.5 * eps; // reduce eps a bit, cylinders more subsceptible to low resolution
     const double eps_angle =
@@ -144,7 +146,9 @@ Mesh3D RoadObject::get_cylinder(double eps, double radius, double height)
         const Vec3D circle_pt_bottom = {radius * std::cos(alpha), radius * std::sin(alpha), z_bottom};
         const Vec3D circle_pt_top = {radius * std::cos(alpha), radius * std::sin(alpha), z_top};
         cylinder_mesh.vertices.push_back(circle_pt_bottom);
+        cylinder_mesh.st_coordinates.push_back({0, 0});
         cylinder_mesh.vertices.push_back(circle_pt_top);
+        cylinder_mesh.st_coordinates.push_back({0, 0});
 
         if (cylinder_mesh.vertices.size() > 5)
         {
@@ -172,8 +176,7 @@ Mesh3D RoadObject::get_cube(double w, double l, double h)
                    Vec3D{-l / 2, -w / 2, z_top},
                    Vec3D{l / 2, -w / 2, z_top}},
                   {0, 3, 1, 3, 2, 1, 4, 5, 7, 7, 5, 6, 7, 6, 3, 3, 6, 2, 5, 4, 1, 1, 4, 0, 0, 4, 7, 7, 3, 0, 1, 6, 5, 1, 2, 6},
-                  {},
-                  {});
+                  std::vector<Vec2D>(8, {0, 0}));
 }
 
 Mesh3D RoadObject::get_mesh(double                    eps,
@@ -262,8 +265,9 @@ Mesh3D RoadObject::get_mesh(double                    eps,
                     pt_uvz = MatVecMultiplication(rot_mat, pt_uvz);
                     pt_uvz = MatVecMultiplication(base_mat, pt_uvz);
                     pt_uvz = add(pt_uvz, p0);
-                    single_road_obj_mesh.st_coordinates.push_back({s, t_s});
                 }
+                for (Vec2D& st : single_road_obj_mesh.st_coordinates)
+                    st = {s, t_s};
 
                 road_obj_mesh.add_mesh(single_road_obj_mesh);
             }

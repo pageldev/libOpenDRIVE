@@ -4,7 +4,6 @@
 #include "libodr/RoadObject.h"
 #include "libodr/Utils.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -66,8 +65,7 @@ Mesh3D RoadSignal::get_box(double w, double l, double h)
                    Vec3D{-l / 2, -w / 2, h},
                    Vec3D{l / 2, -w / 2, h}},
                   {0, 3, 1, 3, 2, 1, 4, 5, 7, 7, 5, 6, 7, 6, 3, 3, 6, 2, 5, 4, 1, 1, 4, 0, 0, 4, 7, 7, 3, 0, 1, 6, 5, 1, 2, 6},
-                  {},
-                  {});
+                  std::vector<Vec2D>(8, {0, 0}));
 }
 
 Mesh3D RoadSignal::get_mesh(
@@ -92,8 +90,9 @@ Mesh3D RoadSignal::get_mesh(
         pt_uvz = MatVecMultiplication(rot_mat, pt_uvz);
         pt_uvz = MatVecMultiplication(base_mat, pt_uvz);
         pt_uvz = add(pt_uvz, p0);
-        mesh.st_coordinates.push_back({this->s, this->t});
     }
+    for (Vec2D& st : mesh.st_coordinates)
+        st = {this->s, this->t};
 
     return mesh;
 }

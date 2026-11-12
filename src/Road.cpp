@@ -113,13 +113,13 @@ Vec3D Road::get_xyz(double s, double t, double h, Vec3D* _e_s, Vec3D* _e_t, Vec3
     return xyz;
 }
 
-Vec3D Road::get_surface_pt(double s, double t, Vec3D* vn, bool allow_extrapolate) const
+Vec3D Road::get_surface_pt(double s, double t, bool allow_extrapolate) const
 {
     const double       s_clamped = std::min(std::max(s, 0.0), this->length);
     const LaneSection* lane_section = this->get_lane_section(s_clamped);
     const int          lane_id = lane_section->get_lane_id(s_clamped, t);
     const Lane&        lane = lane_section->id_to_lane.at(lane_id);
-    return lane.get_surface_pt(s, t, vn, allow_extrapolate);
+    return lane.get_surface_pt(s, t, allow_extrapolate);
 }
 
 } // namespace odr

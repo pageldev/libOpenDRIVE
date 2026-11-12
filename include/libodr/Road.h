@@ -98,7 +98,7 @@ public:
 
     Vec3D
     get_xyz(double s, double t, double h, Vec3D* e_s = nullptr, Vec3D* e_t = nullptr, Vec3D* e_h = nullptr, bool allow_extrapolate = true) const;
-    Vec3D get_surface_pt(double s, double t, Vec3D* vn = nullptr, bool allow_extrapolate = true) const;
+    Vec3D get_surface_pt(double s, double t, bool allow_extrapolate = true) const;
 
     std::string id;
     double      length;

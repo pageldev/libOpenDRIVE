@@ -37,7 +37,7 @@ std::string LaneKey::to_string() const
 
 Lane::Lane(int id, std::optional<std::string> type, std::optional<bool> level) : id(id), type(type), level(level) {}
 
-Vec3D Lane::get_surface_pt(double s, double t, Vec3D* vn, bool allow_extrapolate) const
+Vec3D Lane::get_surface_pt(double s, double t, bool allow_extrapolate) const
 {
     const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
     const Road&        road = *get_parent_or_throw<Road>(lane_section);
@@ -89,7 +89,7 @@ Vec3D Lane::get_surface_pt(double s, double t, Vec3D* vn, bool allow_extrapolate
         }
     }
 
-    return road.get_xyz(s, t, h, nullptr, nullptr, vn, allow_extrapolate);
+    return road.get_xyz(s, t, h, nullptr, nullptr, nullptr, allow_extrapolate);
 }
 
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
@@ -105,9 +105,7 @@ Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
         {
             const std::optional<double> t = edge_lane->outer_border.evaluate(s);
             require_or_throw(t.has_value() || edge_lane->id == 0, "lane {} has no outer border at s {}", edge_lane->id, s);
-            Vec3D normal{0, 0, 0};
-            mesh.vertices.push_back(this->get_surface_pt(s, t.value_or(0.0), &normal));
-            mesh.normals.push_back(normal);
+            mesh.vertices.push_back(this->get_surface_pt(s, t.value_or(0.0)));
             mesh.st_coordinates.push_back({s, t.value_or(0.0)});
         }
     }

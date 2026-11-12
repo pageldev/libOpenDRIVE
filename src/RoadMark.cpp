@@ -75,17 +75,15 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
         const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_start, s_end, t_offset, eps);
         for (const double s : s_samples)
         {
-            Vec3D                       vn_edge_a{0, 0, 0};
             const std::optional<double> t_lane_outer_border = lane.outer_border.evaluate(s);
             require_or_throw(t_lane_outer_border.has_value() || lane.id == 0, "lane {} has no outer border at s {}", lane.id, s);
             const double t_edge_a = t_lane_outer_border.value_or(0.0) + width * 0.5 + t_offset;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, &vn_edge_a, !enforce_road_bounds));
-            out_mesh.normals.push_back(vn_edge_a);
+            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, !enforce_road_bounds));
+            out_mesh.st_coordinates.push_back({s, t_edge_a});
 
-            Vec3D        vn_edge_b{0, 0, 0};
             const double t_edge_b = t_edge_a - width;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, &vn_edge_b, !enforce_road_bounds));
-            out_mesh.normals.push_back(vn_edge_b);
+            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, !enforce_road_bounds));
+            out_mesh.st_coordinates.push_back({s, t_edge_b});
         }
 
         for (std::size_t idx = idx_start + 3; idx < out_mesh.vertices.size(); idx += 2)
