@@ -11,10 +11,11 @@
 namespace odr
 {
 
-Mesh3D::Mesh3D(std::vector<Vec3D> vertices, std::vector<uint32_t> indices, std::vector<Vec2D> st_coordinates) :
-    vertices(std::move(vertices)), indices(std::move((indices))), st_coordinates(std::move(st_coordinates))
+Mesh3D::Mesh3D(std::vector<Vec3D> vertices, std::vector<uint32_t> indices, std::vector<Vec2D> st_coordinates, std::vector<Vec2D> uv_coordinates) :
+    vertices(std::move(vertices)), indices(std::move((indices))), st_coordinates(std::move(st_coordinates)), uv_coordinates(std::move(uv_coordinates))
 {
     require_or_throw(this->vertices.size() == this->st_coordinates.size(), "vertices and st_coordinates size mismatch");
+    require_or_throw(this->vertices.size() == this->uv_coordinates.size(), "vertices and uv_coordinates size mismatch");
 }
 
 void Mesh3D::add_mesh(const Mesh3D& other)
@@ -23,6 +24,7 @@ void Mesh3D::add_mesh(const Mesh3D& other)
 
     this->vertices.insert(this->vertices.end(), other.vertices.begin(), other.vertices.end());
     this->st_coordinates.insert(this->st_coordinates.end(), other.st_coordinates.begin(), other.st_coordinates.end());
+    this->uv_coordinates.insert(this->uv_coordinates.end(), other.uv_coordinates.begin(), other.uv_coordinates.end());
 
     for (const uint32_t idx : other.indices)
         this->indices.push_back(idx + idx_offset);

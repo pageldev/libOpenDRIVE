@@ -108,6 +108,8 @@ Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
             mesh.vertices.push_back(this->get_surface_pt(s, t.value_or(0.0)));
             mesh.st_coordinates.push_back({s, t.value_or(0.0)});
         }
+        mesh.uv_coordinates.push_back({s - lane_section.s, 1.0});
+        mesh.uv_coordinates.push_back({s - lane_section.s, 0.0});
     }
 
     const bool ccw = this->id < 0;
