@@ -14,13 +14,13 @@
 namespace odr
 {
 
-RoadMarkLine::RoadMarkLine(double                     s_offset,
-                           double                     t_offset,
-                           double                     length,
-                           std::optional<double>      width,
-                           std::optional<double>      space,
-                           std::optional<std::string> color,
-                           std::optional<std::string> rule) :
+RoadMarkLine::RoadMarkLine(double                         s_offset,
+                           double                         t_offset,
+                           double                         length,
+                           std::optional<double>          width,
+                           std::optional<double>          space,
+                           std::optional<RoadMark::Color> color,
+                           std::optional<Rule>            rule) :
     s_offset(s_offset), t_offset(t_offset), length(length), width(width), space(space), color(color), rule(rule)
 {
     require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
@@ -36,14 +36,14 @@ RoadMarkType::RoadMarkType(const std::string& name, std::optional<double> width)
 }
 
 RoadMark::RoadMark(double                     s_offset,
-                   const std::string&         type,
-                   const std::string&         color,
+                   std::optional<Color>       color,
+                   std::optional<Type>        type,
                    std::optional<double>      width,
                    std::optional<double>      height,
-                   std::optional<std::string> weight,
+                   std::optional<Weight>      weight,
                    std::optional<std::string> material,
-                   std::optional<std::string> lane_change) :
-    s_offset(s_offset), type(type), color(color), width(width), height(height), weight(weight), material(material), lane_change(lane_change)
+                   std::optional<LaneChange>  lane_change) :
+    s_offset(s_offset), color(color), type(type), width(width), height(height), weight(weight), material(material), lane_change(lane_change)
 {
     require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
     require_or_throw(!width || width >= 0, "width must be greater than or equal to 0");
@@ -71,6 +71,7 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
         if (is_zero(width))
             return;
 
+        const double           h_offset = this->height.value_or(0);
         const std::size_t      idx_start = out_mesh.vertices.size();
         const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_start, s_end, t_offset, eps);
         for (const double s : s_samples)
@@ -78,12 +79,12 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
             const std::optional<double> t_lane_outer_border = lane.outer_border.evaluate(s);
             require_or_throw(t_lane_outer_border.has_value() || lane.id == 0, "lane {} has no outer border at s {}", lane.id, s);
             const double t_edge_a = t_lane_outer_border.value_or(0.0) + width * 0.5 + t_offset;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, !enforce_road_bounds));
+            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, h_offset, !enforce_road_bounds));
             out_mesh.st_coordinates.push_back({s, t_edge_a});
             out_mesh.uv_coordinates.push_back({s, t_edge_a});
 
             const double t_edge_b = t_edge_a - width;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, !enforce_road_bounds));
+            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, h_offset, !enforce_road_bounds));
             out_mesh.st_coordinates.push_back({s, t_edge_b});
             out_mesh.uv_coordinates.push_back({s, t_edge_b});
         }
@@ -95,30 +96,67 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
         }
     };
 
-    double width = this->width.value_or(this->weight == "bold" ? RoadMark::BoldWidth : RoadMark::StandardWidth);
-    if (this->type_elem)
+    const auto get_default_lines = [&](double width) -> std::vector<RoadMarkLine>
     {
-        for (const RoadMarkLine& rm_line : this->type_elem->lines)
+        if (!this->type || is_zero(width))
+            return {};
+
+        const RoadMarkLine solid(0, 0, 1, width, 0);
+        const RoadMarkLine broken(0, 0, 4, width, 8); // RAL 2012: 4m dashes, 8m gap for EKL2
+
+        const double inner_t_offset = (lane.id > 0 ? -1 : 1) * (width + StandardWidth) * 0.5; // separate parallel lines by StandardWidth gap
+
+        switch (*this->type)
         {
-            if (is_zero(rm_line.length))
-                continue;
-
-            width = rm_line.width.value_or(width);
-            const double space = rm_line.space.value_or(0);
-
-            const double s_road_mark_line = s_start + rm_line.s_offset;
-            for (double s_single_road_mark = s_road_mark_line; s_single_road_mark < s_end; s_single_road_mark += (rm_line.length + space))
-            {
-                const double s_end_single_road_mark = std::min(s_end, s_single_road_mark + rm_line.length);
-                add_single_mark(s_single_road_mark, s_end_single_road_mark, rm_line.t_offset, width);
-                if (is_zero(space)) // treat roadMark::type::line with space = 0 as single roadmark
-                    break;
-            }
+        case Type::None:
+        case Type::Solid:
+            return {solid};
+        case Type::Broken:
+            return {broken};
+        case Type::SolidSolid:
+        case Type::SolidBroken:
+        case Type::BrokenSolid:
+        case Type::BrokenBroken:
+        {
+            RoadMarkLine inner = this->type == Type::BrokenSolid || this->type == Type::BrokenBroken ? broken : solid;
+            RoadMarkLine outer = this->type == Type::SolidBroken || this->type == Type::BrokenBroken ? broken : solid;
+            inner.t_offset = inner_t_offset;
+            outer.t_offset = -inner_t_offset;
+            return {inner, outer};
         }
-    }
-    else
+        case Type::BottsDots:
+            return {RoadMarkLine(0, 0, width, width, 1)}; // approximate with square patches with 1m gap
+        case Type::Grass:
+        case Type::Curb:
+        case Type::Custom:
+        case Type::Edge:
+            return {};
+        }
+        return {};
+    };
+
+    double default_width = this->width.value_or(this->weight == Weight::Bold ? BoldWidth : StandardWidth);
+    if (this->type_elem && this->type_elem->lines.size() == 1) // v1.8.1 §11.8.1: "sum of all width of <line> elements and spaces in between"
+        default_width = this->type_elem->width.value_or(default_width);
+
+    const std::vector<RoadMarkLine> lines =
+        this->type_elem && !this->type_elem->lines.empty() ? this->type_elem->lines : get_default_lines(default_width);
+    for (const RoadMarkLine& rm_line : lines)
     {
-        add_single_mark(s_start, s_end, 0, width);
+        if (is_zero(rm_line.length))
+            continue;
+
+        const double width = rm_line.width.value_or(default_width);
+        const double space = rm_line.space.value_or(0);
+
+        const double s_road_mark_line = s_start + rm_line.s_offset;
+        for (double s_single_road_mark = s_road_mark_line; s_single_road_mark < s_end; s_single_road_mark += (rm_line.length + space))
+        {
+            const double s_end_single_road_mark = is_zero(space) ? s_end : std::min(s_end, s_single_road_mark + rm_line.length);
+            add_single_mark(s_single_road_mark, s_end_single_road_mark, rm_line.t_offset, width);
+            if (is_zero(space))
+                break;
+        }
     }
 
     return out_mesh;

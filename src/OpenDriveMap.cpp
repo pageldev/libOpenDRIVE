@@ -494,13 +494,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     try
                     {
                         roadmark.emplace(roadmark_node.attribute("sOffset").as_double(NAN),
-                                         roadmark_node.attribute("type").as_string(""),
-                                         roadmark_node.attribute("color").as_string(""),
+                                         try_get_enum<RoadMark::Color>(roadmark_node, "color"),
+                                         try_get_enum<RoadMark::Type>(roadmark_node, "type", true),
                                          try_get_attribute<double>(roadmark_node, "width"),
                                          try_get_attribute<double>(roadmark_node, "height", treat_value_zero_as_missing),
-                                         try_get_attribute<std::string>(roadmark_node, "weight"),
+                                         try_get_enum<RoadMark::Weight>(roadmark_node, "weight"),
                                          try_get_attribute<std::string>(roadmark_node, "material"),
-                                         try_get_attribute<std::string>(roadmark_node, "laneChange"));
+                                         try_get_enum<RoadMark::LaneChange>(roadmark_node, "laneChange"));
                     }
                     catch (const std::exception& ex)
                     {
@@ -535,8 +535,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                                           roadmarks_line_node.attribute("length").as_double(NAN),
                                                           try_get_attribute<double>(roadmarks_line_node, "width", treat_value_zero_as_missing),
                                                           try_get_attribute<double>(roadmarks_line_node, "space"),
-                                                          try_get_attribute<std::string>(roadmarks_line_node, "color"),
-                                                          try_get_attribute<std::string>(roadmarks_line_node, "rule"));
+                                                          try_get_enum<RoadMark::Color>(roadmarks_line_node, "color"),
+                                                          try_get_enum<RoadMarkLine::Rule>(roadmarks_line_node, "rule", true));
                                 }
                                 catch (const std::exception& ex)
                                 {
@@ -549,6 +549,12 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                             }
                             roadmark->type_elem = roadmark_type;
                         }
+                    }
+
+                    if (!roadmark->type && (!roadmark->type_elem || roadmark->type_elem->lines.empty()))
+                    {
+                        result.errors.push_back({roadmark_node, "road mark requires a type or detailed line definitions"});
+                        continue;
                     }
 
                     lane.s_to_road_mark.emplace(lane_section->s + roadmark->s_offset, std::move(*roadmark));

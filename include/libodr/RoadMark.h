@@ -9,47 +9,71 @@
 namespace odr
 {
 
-struct RoadMarkLine : public OdrNode
-{
-    RoadMarkLine(double                     s_offset,
-                 double                     t_offset,
-                 double                     length,
-                 std::optional<double>      width = std::nullopt,
-                 std::optional<double>      space = std::nullopt,
-                 std::optional<std::string> color = std::nullopt,
-                 std::optional<std::string> rule = std::nullopt);
-
-    double s_offset;
-    double t_offset;
-    double length;
-
-    std::optional<double> width;
-    std::optional<double> space;
-
-    std::optional<std::string> color;
-    std::optional<std::string> rule;
-};
+struct RoadMarkLine;
 
 struct RoadMarkType : public OdrNode
 {
     RoadMarkType(const std::string& name, std::optional<double> width = std::nullopt);
 
     std::string           name;
-    std::optional<double> width; // can be superseded by RoadMarkLine width (Rev. 1.4, 5.3.7.2.1.1.4.1.1)
+    std::optional<double> width;
 
     std::vector<RoadMarkLine> lines;
 };
 
 struct RoadMark : public OdrNode
 {
+    enum class Color
+    {
+        Standard,
+        White,
+        Yellow,
+        Red,
+        Blue,
+        Green,
+        Orange,
+        Violet,
+        Black
+    };
+
+    enum class Weight
+    {
+        Standard,
+        Bold
+    };
+
+    enum class LaneChange
+    {
+        Both,
+        Decrease,
+        Increase,
+        None
+    };
+
+    enum class Type
+    {
+        None,
+        Solid,
+        Broken,
+        SolidSolid,
+        SolidBroken,
+        BrokenSolid,
+        BrokenBroken,
+        BottsDots,
+        Grass,
+        Curb,
+        Custom,
+        Edge
+    };
+
     RoadMark(double                     s_offset,
-             const std::string&         type,
-             const std::string&         color,
+             std::optional<Color>       color = std::nullopt,
+             std::optional<Type>        type = std::nullopt,
              std::optional<double>      width = std::nullopt,
              std::optional<double>      height = std::nullopt,
-             std::optional<std::string> weight = std::nullopt,
+             std::optional<Weight>      weight = std::nullopt,
              std::optional<std::string> material = std::nullopt,
-             std::optional<std::string> lane_change = std::nullopt);
+             std::optional<LaneChange>  lane_change = std::nullopt);
 
     Mesh3D get_mesh(double eps, bool enforce_road_bounds = false) const;
 
@@ -58,17 +82,44 @@ struct RoadMark : public OdrNode
 
     double s_offset;
 
-    std::string type;
-    std::string color;
-
+    std::optional<Color>  color;
+    std::optional<Type>   type;
     std::optional<double> width;
     std::optional<double> height;
 
-    std::optional<std::string> weight;
+    std::optional<Weight>      weight;
     std::optional<std::string> material;
-    std::optional<std::string> lane_change;
+    std::optional<LaneChange>  lane_change;
 
     std::optional<RoadMarkType> type_elem;
+};
+
+struct RoadMarkLine : public OdrNode
+{
+    enum class Rule
+    {
+        Caution,
+        NoPassing,
+        None
+    };
+
+    RoadMarkLine(double                         s_offset,
+                 double                         t_offset,
+                 double                         length,
+                 std::optional<double>          width = std::nullopt,
+                 std::optional<double>          space = std::nullopt,
+                 std::optional<RoadMark::Color> color = std::nullopt,
+                 std::optional<Rule>            rule = std::nullopt);
+
+    double s_offset;
+    double t_offset;
+    double length;
+
+    std::optional<double> width;
+    std::optional<double> space;
+
+    std::optional<RoadMark::Color> color;
+    std::optional<Rule>            rule;
 };
 
 } // namespace odr

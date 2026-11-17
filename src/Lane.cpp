@@ -37,7 +37,7 @@ std::string LaneKey::to_string() const
 
 Lane::Lane(int id, std::optional<std::string> type, std::optional<bool> level) : id(id), type(type), level(level) {}
 
-Vec3D Lane::get_surface_pt(double s, double t, bool allow_extrapolate) const
+Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extrapolate) const
 {
     const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
     const Road&        road = *get_parent_or_throw<Road>(lane_section);
@@ -89,7 +89,7 @@ Vec3D Lane::get_surface_pt(double s, double t, bool allow_extrapolate) const
         }
     }
 
-    return road.get_xyz(s, t, h, nullptr, nullptr, nullptr, allow_extrapolate);
+    return road.get_xyz(s, t, h + h_offset, nullptr, nullptr, nullptr, allow_extrapolate);
 }
 
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const

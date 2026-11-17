@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -188,11 +189,15 @@ try_get_attribute(const pugi::xml_node& node, const char* attr_name, bool treat_
 }
 
 template<typename T>
-std::optional<T> try_get_enum(const pugi::xml_node node, const char* attr_name)
+std::optional<T> try_get_enum(const pugi::xml_node node, const char* attr_name, bool remove_whitespace = false)
 {
     std::optional<std::string> enum_str = try_get_attribute<std::string>(node, attr_name, false);
     if (!enum_str)
         return std::nullopt;
+
+    if (remove_whitespace)
+        enum_str->erase(std::remove_if(enum_str->begin(), enum_str->end(), [](unsigned char ch) { return std::isspace(ch) != 0; }), enum_str->end());
+
     return magic_enum::enum_cast<T>(*enum_str, magic_enum::case_insensitive);
 }
 
