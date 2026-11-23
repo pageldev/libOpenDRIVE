@@ -685,7 +685,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 {
                     RoadObjectOutline road_object_outline(try_get_attribute<int>(outline_node, "id"),
                                                           try_get_enum<RoadObjectOutline::FillType>(outline_node, "fillType"),
-                                                          try_get_attribute<std::string>(outline_node, "laneType"),
+                                                          try_get_enum<Lane::Type>(outline_node, "laneType"),
                                                           try_get_attribute<bool>(outline_node, "outer"),
                                                           try_get_attribute<bool>(outline_node, "closed"));
                     road_object_outline.xml_offset = outline_node.offset_debug();

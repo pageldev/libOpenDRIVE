@@ -61,11 +61,11 @@ RoadObjectCorner::RoadObjectCorner(Vec3D pt, double height, Type type, std::opti
         require_or_throw(pt[0] >= 0, "s must be greater than or equal to 0 (got {})", pt[0]);
 }
 
-RoadObjectOutline::RoadObjectOutline(std::optional<int>         id,
-                                     std::optional<FillType>    fill_type,
-                                     std::optional<std::string> lane_type,
-                                     std::optional<bool>        outer,
-                                     std::optional<bool>        closed) :
+RoadObjectOutline::RoadObjectOutline(std::optional<int>        id,
+                                     std::optional<FillType>   fill_type,
+                                     std::optional<Lane::Type> lane_type,
+                                     std::optional<bool>       outer,
+                                     std::optional<bool>       closed) :
     id(id), fill_type(fill_type), lane_type(lane_type), outer(outer), closed(closed)
 {
 }

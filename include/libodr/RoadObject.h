@@ -1,4 +1,5 @@
 #pragma once
+#include "libodr/Lane.h"
 #include "libodr/LaneValidity.h"
 #include "libodr/Math.hpp"
 #include "libodr/Mesh.h"
@@ -72,17 +73,17 @@ struct RoadObjectOutline : public OdrNode
         Soil
     };
 
-    RoadObjectOutline(std::optional<int>         id = std::nullopt,
-                      std::optional<FillType>    fill_type = std::nullopt,
-                      std::optional<std::string> lane_type = std::nullopt,
-                      std::optional<bool>        outer = std::nullopt,
-                      std::optional<bool>        closed = std::nullopt);
+    RoadObjectOutline(std::optional<int>        id = std::nullopt,
+                      std::optional<FillType>   fill_type = std::nullopt,
+                      std::optional<Lane::Type> lane_type = std::nullopt,
+                      std::optional<bool>       outer = std::nullopt,
+                      std::optional<bool>       closed = std::nullopt);
 
-    std::optional<int>         id;
-    std::optional<FillType>    fill_type;
-    std::optional<std::string> lane_type;
-    std::optional<bool>        outer;
-    std::optional<bool>        closed;
+    std::optional<int>        id;
+    std::optional<FillType>   fill_type;
+    std::optional<Lane::Type> lane_type;
+    std::optional<bool>       outer;
+    std::optional<bool>       closed;
 
     std::vector<RoadObjectCorner> outline;
 };
