@@ -35,7 +35,7 @@ std::string LaneKey::to_string() const
     return fmt::format("{}/{:.17g}/{}", this->road_id, this->lane_section_s, this->lane_id);
 }
 
-Lane::Lane(int id, std::optional<std::string> type, std::optional<bool> level) : id(id), type(type), level(level) {}
+Lane::Lane(int id, std::optional<Type> type, std::optional<bool> level) : id(id), type(type), level(level) {}
 
 Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extrapolate) const
 {

@@ -32,7 +32,7 @@ odr::Vec3D pt_xyz = odr_road.get_xyz(2.1 /*s*/, 1.0 /*t*/, 0.0 /*h*/);
 // access road network attributes
 const odr::Lane& lane = odr_road.s_to_lane_section.at(0.0).id_to_lane.at(-1);
 int lane_id = lane.id;
-std::optional<std::string> lane_type = lane.type;
+std::optional<odr::Lane::Type> lane_type = lane.type;
 
 // use routing graph
 odr::RoutingGraph routing_graph = odr_map.get_routing_graph();

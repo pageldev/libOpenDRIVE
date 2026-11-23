@@ -54,7 +54,42 @@ inline std::ostream& operator<<(std::ostream& os, const LaneKey& lk)
 
 struct Lane : public OdrNode
 {
-    Lane(int id, std::optional<std::string> type = std::nullopt, std::optional<bool> level = std::nullopt);
+    enum class Type
+    {
+        HOV,
+        Bidirectional,
+        Biking,
+        Border,
+        Bus,
+        ConnectingRamp,
+        Curb,
+        Driving,
+        Entry,
+        Exit,
+        Median,
+        MwyEntry,
+        MwyExit,
+        None,
+        OffRamp,
+        OnRamp,
+        Parking,
+        Rail,
+        Restricted,
+        RoadWorks,
+        Shared,
+        Shoulder,
+        Sidewalk,
+        SlipLane,
+        Special1,
+        Special2,
+        Special3,
+        Stop,
+        Taxi,
+        Tram,
+        Walking
+    };
+
+    Lane(int id, std::optional<Type> type = std::nullopt, std::optional<bool> level = std::nullopt);
 
     Vec3D get_surface_pt(double s, double t, double h_offset = 0, bool allow_extrapolate = true) const;
 
@@ -62,10 +97,10 @@ struct Lane : public OdrNode
 
     int id;
 
-    std::optional<std::string> type;
-    std::optional<bool>        level;
-    std::optional<int>         predecessor;
-    std::optional<int>         successor;
+    std::optional<Type> type;
+    std::optional<bool> level;
+    std::optional<int>  predecessor;
+    std::optional<int>  successor;
 
     CubicProfile lane_width;
     CubicProfile outer_border;

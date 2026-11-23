@@ -423,8 +423,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                 Lane& lane =
                     lane_section->id_to_lane
-                        .emplace(*lane_id,
-                                 Lane(*lane_id, try_get_attribute<std::string>(lane_node, "type"), try_get_attribute<bool>(lane_node, "level")))
+                        .emplace(*lane_id, Lane(*lane_id, try_get_enum<Lane::Type>(lane_node, "type"), try_get_attribute<bool>(lane_node, "level")))
                         .first->second;
                 lane.xml_offset = lane_node.offset_debug();
 
@@ -1147,13 +1146,13 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
         const Road& src_road = *get_parent_or_throw<Road>(src_section);
         const bool  src_is_rht = src_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
         const bool  src_follows_road_dir = src_is_rht ? src_lane.id < 0 : src_lane.id > 0;
-        if (src_follows_road_dir != src_want_travel_forward && src_lane.type != "bidirectional")
+        if (src_follows_road_dir != src_want_travel_forward && src_lane.type != Lane::Type::Bidirectional)
             return; // reject edge, would require wrong-way driving
 
         const Road& dst_road = *get_parent_or_throw<Road>(dst_section);
         const bool  dst_is_rht = dst_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
         const bool  dst_follows_road_dir = dst_is_rht ? dst_lane.id < 0 : dst_lane.id > 0;
-        if (dst_follows_road_dir != dst_want_travel_forward && dst_lane.type != "bidirectional")
+        if (dst_follows_road_dir != dst_want_travel_forward && dst_lane.type != Lane::Type::Bidirectional)
             return;
 
         const LaneKey src_key(src_road.id, src_section.s, src_lane.id);
