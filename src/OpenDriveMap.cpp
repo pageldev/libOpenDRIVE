@@ -863,11 +863,15 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             std::optional<JunctionConnection> connection;
             try
             {
+                const auto linked_road = try_get_attribute<std::string>(connection_node, "linkedRoad");
+                require_or_throw(linked_road.has_value() == (junction->type == Junction::Type::Direct),
+                                 "linkedRoad is required for direct junctions only");
                 connection.emplace(*conn_id,
                                    try_get_attribute<std::string>(connection_node, "incomingRoad", false, "-1"),
                                    try_get_attribute<std::string>(connection_node, "connectingRoad"),
                                    try_get_enum<JunctionConnection::ContactPoint>(connection_node, "contactPoint"),
-                                   try_get_enum<JunctionConnection::Type>(connection_node, "type"));
+                                   try_get_enum<JunctionConnection::Type>(connection_node, "type"),
+                                   linked_road);
             }
             catch (const std::exception& ex)
             {
@@ -1282,8 +1286,9 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
             {
                 if (!junc_conn.incoming_road)
                     continue;
-                const auto road_in_iter = id_to_road.find(*junc_conn.incoming_road);
-                const auto road_conn_iter = id_to_road.find(*junc_conn.connecting_road);
+                const auto  road_in_iter = id_to_road.find(*junc_conn.incoming_road);
+                const auto& target_road = junc_conn.linked_road ? *junc_conn.linked_road : *junc_conn.connecting_road;
+                const auto  road_conn_iter = id_to_road.find(target_road);
                 if (road_in_iter == id_to_road.end() || road_conn_iter == id_to_road.end())
                 {
                     if (result)
@@ -1296,7 +1301,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 
                 const Road& in_road = road_in_iter->second;
                 const auto& rlink = junc_conn.contact_point == JunctionConnection::ContactPoint::Start ? conn_road.predecessor : conn_road.successor;
-                if (rlink && rlink->element_type == RoadLink::Type::Road && in_road.id == rlink->element_id) // check inRoad==connRoad's pre/successor
+                if (junc_conn.connecting_road && rlink && rlink->element_type == RoadLink::Type::Road && in_road.id == rlink->element_id)
                 {
                     src_rlink = rlink;
                     if (junc_conn.contact_point == JunctionConnection::ContactPoint::End && src_rlink->element_dir) // ctor requires contactPoint
@@ -1349,6 +1354,14 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                 continue;
             }
 
+            const bool is_direct = junc_conn.linked_road.has_value();
+            const auto add_lane_link = [&](const Lane& src_lane, const Lane& dst_lane)
+            {
+                add_edge_if_allowed(*src_lanesec, src_lane, src_forward, *src_s, *dst_lanesec, dst_lane, dst_forward, *dst_s);
+                if (is_direct)
+                    add_edge_if_allowed(*dst_lanesec, dst_lane, !dst_forward, *dst_s, *src_lanesec, src_lane, !src_forward, *src_s);
+            };
+
             for (const JunctionLaneLink& lane_link : junc_conn.lane_links)
             {
                 auto src_lane_iter = src_lanesec->id_to_lane.find(lane_link.from);
@@ -1359,8 +1372,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                         result->errors.push_back({&lane_link, "from or to lane not found"});
                     continue;
                 }
-                add_edge_if_allowed(
-                    *src_lanesec, src_lane_iter->second, src_forward, *src_s, *dst_lanesec, dst_lane_iter->second, dst_forward, *dst_s);
+                add_lane_link(src_lane_iter->second, dst_lane_iter->second);
             }
 
             // v1.4, §5.5.1.1: if link omitted "all incoming lanes are linked to lanes with identical IDs on the connecting road"
@@ -1371,7 +1383,7 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
                     const auto dst_lane_iter = dst_lanesec->id_to_lane.find(lane_id);
                     if (lane_id == 0 || dst_lane_iter == dst_lanesec->id_to_lane.end())
                         continue;
-                    add_edge_if_allowed(*src_lanesec, lane, src_forward, *src_s, *dst_lanesec, dst_lane_iter->second, dst_forward, *dst_s);
+                    add_lane_link(lane, dst_lane_iter->second);
                 }
             }
         }

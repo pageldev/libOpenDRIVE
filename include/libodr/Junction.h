@@ -33,13 +33,15 @@ struct JunctionConnection : public OdrNode
                        std::optional<std::string>  incoming_road = std::nullopt,
                        std::optional<std::string>  connecting_road = std::nullopt,
                        std::optional<ContactPoint> contact_point = std::nullopt,
-                       std::optional<Type>         type = std::nullopt);
+                       std::optional<Type>         type = std::nullopt,
+                       std::optional<std::string>  linked_road = std::nullopt);
 
     std::string id;
 
     std::optional<std::string>  incoming_road;
     std::optional<std::string>  connecting_road;
-    std::optional<ContactPoint> contact_point; // contact point on the connectingRoad
+    std::optional<std::string>  linked_road;
+    std::optional<ContactPoint> contact_point; // contact point on the connecting or linked road
     std::optional<Type>         type;
     std::optional<RoadLink>     predecessor;
     std::optional<RoadLink>     successor;
@@ -71,7 +73,8 @@ public:
     enum class Type
     {
         Default,
-        Virtual
+        Virtual,
+        Direct
     };
 
     Junction(const std::string& id, std::optional<std::string> name = std::nullopt, std::optional<Type> type = std::nullopt);
