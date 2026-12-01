@@ -141,8 +141,8 @@ TEST_CASE_METHOD(OpenDriveFixture, "Basic OpenDriveMap check", "[xodr]")
 {
     // basic routing test
     auto graph = odr_map->get_routing_graph();
-    auto path = graph.shortest_path(odr::LaneKey("43", 0.0, 1), odr::LaneKey("41", 0.0, 1));
-    REQUIRE(path.size() == 15);
+    auto path = graph.shortest_path(odr::LaneKey("1", 0.0, -2), odr::LaneKey("3", 0.0, 1));
+    REQUIRE(path.size() == 12);
 
     // road sanity
     for (const auto& [_, road] : odr_map->id_to_road)
@@ -168,23 +168,23 @@ TEST_CASE_METHOD(OpenDriveFixture, "Basic OpenDriveMap check", "[xodr]")
 TEST_CASE_METHOD(OpenDriveFixture, "Routing check", "[xodr]")
 {
     const std::vector<odr::RoutingPath> expected_paths = {
-        {{"37", 0, 1}, {"215", 0, -1}, {"47", 0, -1}},
-        {{"24", 0, -1}, {"447", 0, -1}, {"20", 0, -1}, {"765", 0, -1}, {"21", 0, -1}, {"39", 0, -1}},
-        {{"17", 0, -1},
-         {"18", 0, -1},
-         {"747", 0, -1},
-         {"747", 1.7623724829973639, -1},
-         {"41", 0, 1},
-         {"388", 0, -1},
+        // Fischertal to Saarbrücker Straße via the virtual junction.
+        {{"1", 0, -1}, {"9", 0, -1}, {"7", 0, 1}},
+        // Zeughausstraße to Dickmannstraße via the right turn.
+        {{"2", 0, -1}, {"2", 34.2, -1}, {"11", 0, -1}, {"5", 0, -1}},
+        // Gewerbeschulstraße to Fischertal via the bypass and direct junctions.
+        {{"8", 105.52533917091316, -2},
+         {"8", 116.65827078711965, -3},
+         {"8", 118.8, -3},
+         {"8", 124.4587196455842, -3},
+         {"21", 0, -1},
+         {"21", 6.35, -1},
          {"35", 0, 1},
-         {"480", 0, -1},
-         {"480", 20.515904612542592, -1},
-         {"480", 20.858538341635004, -1},
-         {"53", 0, 1},
-         {"817", 0, -1},
-         {"63", 0, -4},
-         {"64", 0, -4},
-         {"65", 0, -4}}};
+         {"41", 0, 1},
+         {"1", 45.79890772357714, 1},
+         {"1", 36.28902184399516, 1},
+         {"1", 0, 1}},
+    };
 
     const odr::RoutingGraph graph = odr_map->get_routing_graph();
     for (const odr::RoutingPath& expected_path : expected_paths)
