@@ -76,6 +76,7 @@ struct RoadMark : public OdrNode
              std::optional<LaneChange>  lane_change = std::nullopt);
 
     Mesh3D get_mesh(double eps, bool enforce_road_bounds = false) const;
+    Mesh3D get_line_mesh(double s_offs, double t_offs, double length, double width, double space, double eps, bool enforce_road_bounds = false) const;
 
     static constexpr double StandardWidth = 0.12;
     static constexpr double BoldWidth = 0.25;
@@ -110,6 +111,8 @@ struct RoadMarkLine : public OdrNode
                  std::optional<double>          space = std::nullopt,
                  std::optional<RoadMark::Color> color = std::nullopt,
                  std::optional<Rule>            rule = std::nullopt);
+
+    Mesh3D get_mesh(double eps, bool enforce_road_bounds = false) const;
 
     double s_offset;
     double t_offset;
