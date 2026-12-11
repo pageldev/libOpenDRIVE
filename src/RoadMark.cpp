@@ -92,12 +92,10 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
             const double t_edge_a = t_lane_outer_border.value_or(0.0) + width * 0.5 + t_offs;
             out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, h_offset, !enforce_road_bounds));
             out_mesh.st_coordinates.push_back({s, t_edge_a});
-            out_mesh.uv_coordinates.push_back({s, t_edge_a});
 
             const double t_edge_b = t_edge_a - width;
             out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, h_offset, !enforce_road_bounds));
             out_mesh.st_coordinates.push_back({s, t_edge_b});
-            out_mesh.uv_coordinates.push_back({s, t_edge_b});
         }
 
         for (std::size_t idx = idx_start + 3; idx < out_mesh.vertices.size(); idx += 2)

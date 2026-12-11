@@ -128,10 +128,8 @@ Mesh3D RoadObject::get_cylinder(double eps, double radius, double height)
     const double z_top = std::max(0.0, height);
     cylinder_mesh.vertices.push_back({0, 0, z_bottom});
     cylinder_mesh.st_coordinates.push_back({0, 0});
-    cylinder_mesh.uv_coordinates.push_back({0, z_bottom});
     cylinder_mesh.vertices.push_back({0, 0, z_top});
     cylinder_mesh.st_coordinates.push_back({0, 0});
-    cylinder_mesh.uv_coordinates.push_back({0, z_top});
 
     const double eps_adj = 0.5 * eps; // reduce eps a bit, cylinders more subsceptible to low resolution
     const double eps_angle =
@@ -149,10 +147,8 @@ Mesh3D RoadObject::get_cylinder(double eps, double radius, double height)
         const Vec3D circle_pt_top = {radius * std::cos(alpha), radius * std::sin(alpha), z_top};
         cylinder_mesh.vertices.push_back(circle_pt_bottom);
         cylinder_mesh.st_coordinates.push_back({0, 0});
-        cylinder_mesh.uv_coordinates.push_back({radius * alpha, z_bottom});
         cylinder_mesh.vertices.push_back(circle_pt_top);
         cylinder_mesh.st_coordinates.push_back({0, 0});
-        cylinder_mesh.uv_coordinates.push_back({radius * alpha, z_top});
 
         if (cylinder_mesh.vertices.size() > 5)
         {
@@ -180,8 +176,7 @@ Mesh3D RoadObject::get_cube(double w, double l, double h)
                    Vec3D{-l / 2, -w / 2, z_top},
                    Vec3D{l / 2, -w / 2, z_top}},
                   {0, 3, 1, 3, 2, 1, 4, 5, 7, 7, 5, 6, 7, 6, 3, 3, 6, 2, 5, 4, 1, 1, 4, 0, 0, 4, 7, 7, 3, 0, 1, 6, 5, 1, 2, 6},
-                  std::vector<Vec2D>(8, {0, 0}),
-                  {{l, w}, {0, w}, {0, 0}, {l, 0}, {l, w}, {0, w}, {0, 0}, {l, 0}});
+                  std::vector<Vec2D>(8, {0, 0}));
 }
 
 Mesh3D RoadObject::get_mesh(double                    eps,
@@ -305,7 +300,6 @@ Mesh3D RoadObject::get_mesh(double                    eps,
 
                 const std::array<Vec2D, 4> s_t_coords = {{{s, t_s - 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s - 0.5 * w_s}}};
                 continuous_road_obj_mesh.st_coordinates.insert(continuous_road_obj_mesh.st_coordinates.end(), s_t_coords.begin(), s_t_coords.end());
-                continuous_road_obj_mesh.uv_coordinates.insert(continuous_road_obj_mesh.uv_coordinates.end(), s_t_coords.begin(), s_t_coords.end());
 
                 if (continuous_road_obj_mesh.vertices.size() == 4)
                 {
@@ -387,7 +381,6 @@ Mesh3D RoadObject::get_mesh(double                    eps,
 
                 outline_road_obj_mesh.vertices.push_back(pt_obj);
                 outline_road_obj_mesh.st_coordinates.push_back(st_obj);
-                outline_road_obj_mesh.uv_coordinates.push_back(st_obj);
             }
         }
 
