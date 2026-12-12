@@ -92,6 +92,19 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     return road.get_xyz(s, t, h + h_offset, nullptr, nullptr, nullptr, allow_extrapolate);
 }
 
+Vec3D Lane::get_centerline_point(double s, double h_offset, bool allow_extrapolate) const
+{
+    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
+    const Lane&        inner_lane = lane_section.id_to_lane.at(next_towards_zero(this->id));
+
+    const std::optional<double> t_inner = inner_lane.outer_border.evaluate(s);
+    const std::optional<double> t_outer = this->outer_border.evaluate(s);
+    require_or_throw(t_inner.has_value() || inner_lane.id == 0, "lane {} has no outer border at s {}", inner_lane.id, s);
+    require_or_throw(t_outer.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s);
+
+    return this->get_surface_pt(s, 0.5 * (t_inner.value_or(0.0) + t_outer.value_or(0.0)), h_offset, allow_extrapolate);
+}
+
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
 {
     const LaneSection&     lane_section = *get_parent_or_throw<LaneSection>(*this);
