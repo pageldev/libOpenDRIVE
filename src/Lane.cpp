@@ -84,8 +84,8 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
             const std::optional<double> t_outer_brdr = this->outer_border.evaluate(s_road_clamped);
             require_or_throw(t_outer_brdr.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s_road_clamped);
             const double t_outer_brdr_value = t_outer_brdr.value_or(0.0);
-            const double t_norm = (t_outer_brdr_value != t_inner_brdr) ? (t - t_inner_brdr) / (t_outer_brdr_value - t_inner_brdr) : 0.0; // [0,1]
-            h += t_norm * (h_outer - h_inner) + h_inner;
+            const double t_norm = (t_outer_brdr_value != t_inner_brdr) ? (t - t_inner_brdr) / (t_outer_brdr_value - t_inner_brdr) : 0.0;
+            h += std::clamp(t_norm, 0.0, 1.0) * (h_outer - h_inner) + h_inner;
         }
     }
 
