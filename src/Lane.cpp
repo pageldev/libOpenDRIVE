@@ -105,6 +105,14 @@ Vec3D Lane::get_centerline_point(double s, double h_offset, bool allow_extrapola
     return this->get_surface_pt(s, 0.5 * (t_inner.value_or(0.0) + t_outer.value_or(0.0)), h_offset, allow_extrapolate);
 }
 
+bool Lane::follows_road_direction() const
+{
+    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
+    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const bool         is_rht = road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
+    return is_rht ? this->id < 0 : this->id > 0;
+}
+
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
 {
     const LaneSection&     lane_section = *get_parent_or_throw<LaneSection>(*this);

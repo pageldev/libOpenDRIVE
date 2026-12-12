@@ -94,6 +94,8 @@ struct Lane : public OdrNode
     Vec3D get_surface_pt(double s, double t, double h_offset = 0, bool allow_extrapolate = true) const;
     Vec3D get_centerline_point(double s, double h_offset = 0, bool allow_extrapolate = true) const;
 
+    bool follows_road_direction() const;
+
     Mesh3D get_mesh(double eps, std::vector<uint32_t>* outline_indices = nullptr) const;
 
     int id;

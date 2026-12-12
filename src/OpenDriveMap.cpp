@@ -1147,18 +1147,13 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
         if (src_lane.id == 0 || dst_lane.id == 0)
             return;
 
-        const Road& src_road = *get_parent_or_throw<Road>(src_section);
-        const bool  src_is_rht = src_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
-        const bool  src_follows_road_dir = src_is_rht ? src_lane.id < 0 : src_lane.id > 0;
-        if (src_follows_road_dir != src_want_travel_forward && src_lane.type != Lane::Type::Bidirectional)
+        if (src_lane.follows_road_direction() != src_want_travel_forward && src_lane.type != Lane::Type::Bidirectional)
             return; // reject edge, would require wrong-way driving
-
-        const Road& dst_road = *get_parent_or_throw<Road>(dst_section);
-        const bool  dst_is_rht = dst_road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
-        const bool  dst_follows_road_dir = dst_is_rht ? dst_lane.id < 0 : dst_lane.id > 0;
-        if (dst_follows_road_dir != dst_want_travel_forward && dst_lane.type != Lane::Type::Bidirectional)
+        if (dst_lane.follows_road_direction() != dst_want_travel_forward && dst_lane.type != Lane::Type::Bidirectional)
             return;
 
+        const Road&   src_road = *get_parent_or_throw<Road>(src_section);
+        const Road&   dst_road = *get_parent_or_throw<Road>(dst_section);
         const LaneKey src_key(src_road.id, src_section.s, src_lane.id);
         const LaneKey dst_key(dst_road.id, dst_section.s, dst_lane.id);
         routing_graph.add_edge(RoutingGraphEdge({src_key, src_s, src_want_travel_forward}, {dst_key, dst_s, dst_want_travel_forward}));
