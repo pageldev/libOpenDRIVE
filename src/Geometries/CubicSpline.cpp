@@ -80,6 +80,34 @@ CubicBounds CubicPoly::bounds(double x_start, double x_end) const
     return out;
 }
 
+double CubicPoly::get_arclen(double x_start, double x_end) const
+{
+    // composite 3-point Gauss-Legendre quadrature
+    constexpr int num_segments = 64;
+    const double  h = (x_end - x_start) / num_segments;
+    const double  node_offset = 0.5 * h * std::sqrt(0.6);
+    double        result = 0;
+    for (int idx = 0; idx < num_segments; idx++)
+    {
+        const double mid = x_start + (idx + 0.5) * h;
+        result += 5 * std::hypot(1.0, derivative(mid - node_offset)) + 8 * std::hypot(1.0, derivative(mid)) +
+                  5 * std::hypot(1.0, derivative(mid + node_offset));
+    }
+    return result * h / 18;
+}
+
+double CubicPoly::get_x_at_arclen(double x_start, double arclen) const
+{
+    double x_min = x_start;
+    double x_max = x_start + arclen;
+    for (int iteration = 0; iteration < 64; iteration++)
+    {
+        const double x_mid = 0.5 * (x_min + x_max);
+        (get_arclen(x_start, x_mid) < arclen ? x_min : x_max) = x_mid;
+    }
+    return 0.5 * (x_min + x_max);
+}
+
 void CubicPoly::rebase(double x_origin_new)
 {
     a = evaluate(x_origin_new);

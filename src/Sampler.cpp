@@ -5,6 +5,7 @@
 #include "libodr/Geometries/CubicSpline.h"
 #include "libodr/Geometries/Line.h"
 #include "libodr/Geometries/ParamPoly3.h"
+#include "libodr/Geometries/Poly3.h"
 #include "libodr/Geometries/RoadGeometry.h"
 #include "libodr/Geometries/Spiral.h"
 #include "libodr/Lane.h"
@@ -14,6 +15,7 @@
 #include "libodr/Utils.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <iterator>
@@ -180,6 +182,51 @@ DerivativeBounds magnitudes(const CubicBounds& value, bool absolute_value)
     return {max_abs(value), value.d1, absolute_value && crosses_zero ? std::numeric_limits<double>::infinity() : value.d2};
 }
 
+GeometryBounds cubic_bezier_bounds(const CubicBezier2D& bezier, double geometry_s, double s_start, double s_end)
+{
+    GeometryBounds bounds;
+
+    const double arclen_start = s_start - geometry_s;
+    const double arclen_end = s_end - geometry_s;
+    const double t_start = bezier.get_t(arclen_start);
+    const double t_end = bezier.get_t(arclen_end);
+    const double dt_ds = (t_end - t_start) / (s_end - s_start);
+
+    // The difference between the piecewise-linear lookup and its endpoint interpolation is piecewise linear,
+    // so its maximum absolute value occurs at a lookup breakpoint.
+    double t_mapping_error = 0;
+    for (auto breakpoint = bezier.arclen_t.upper_bound(arclen_start); breakpoint != bezier.arclen_t.end() && breakpoint->first < arclen_end;
+         ++breakpoint)
+    {
+        const double t_linear = t_start + (breakpoint->first - arclen_start) * dt_ds;
+        t_mapping_error = std::max(t_mapping_error, std::abs(breakpoint->second - t_linear));
+    }
+
+    const std::array<Vec2D, 4> coefficients = CubicBezier2D::get_coefficients(bezier.control_points);
+    const CubicBounds          u = CubicPoly(coefficients[0][0], coefficients[1][0], coefficients[2][0], coefficients[3][0]).bounds(t_start, t_end);
+    const CubicBounds          v = CubicPoly(coefficients[0][1], coefficients[1][1], coefficients[2][1], coefficients[3][1]).bounds(t_start, t_end);
+
+    const double position_d1_t_bound = std::hypot(u.d1, v.d1);
+    const double position_d2_t_bound = std::hypot(u.d2, v.d2);
+    const double position_d3_t_bound = std::hypot(u.d3, v.d3);
+    const double u_d1_t_min_abs = (u.d1_min <= 0 && u.d1_max >= 0) ? 0 : std::min(std::abs(u.d1_min), std::abs(u.d1_max));
+    const double v_d1_t_min_abs = (v.d1_min <= 0 && v.d1_max >= 0) ? 0 : std::min(std::abs(v.d1_min), std::abs(v.d1_max));
+    const double position_d1_t_lower_bound = std::hypot(u_d1_t_min_abs, v_d1_t_min_abs);
+
+    bounds.position_d1 = position_d1_t_bound * dt_ds; // make valid for s-range
+    bounds.position_d2 = position_d2_t_bound * dt_ds * dt_ds;
+    bounds.speed_lower = position_d1_t_lower_bound;
+    bounds.tangent_d1 = position_d2_t_bound * dt_ds;
+    bounds.tangent_d2 = position_d3_t_bound * dt_ds * dt_ds;
+    bounds.lateral_d1 = bounds.tangent_d1 / bounds.speed_lower;
+    bounds.lateral_d2 =
+        bounds.tangent_d2 / bounds.speed_lower + 3 * bounds.tangent_d1 * bounds.tangent_d1 / (bounds.speed_lower * bounds.speed_lower);
+    bounds.arclength_error = position_d1_t_bound * t_mapping_error;
+    if (t_mapping_error > 0)
+        bounds.frame_mapping_error = 2 * position_d2_t_bound / bounds.speed_lower * t_mapping_error;
+    return bounds;
+}
+
 GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, double s_end)
 {
     GeometryBounds bounds{1, 0, 1, 0, 0, 0, 0};
@@ -202,45 +249,11 @@ GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, dou
     }
     else if (const ParamPoly3* param_poly = dynamic_cast<const ParamPoly3*>(&geometry))
     {
-        const double arclen_start = s_start - param_poly->s;
-        const double arclen_end = s_end - param_poly->s;
-        const double p_start = param_poly->cubic_bezier.get_t(arclen_start);
-        const double p_end = param_poly->cubic_bezier.get_t(arclen_end);
-        const double dp_ds = (p_end - p_start) / (s_end - s_start);
-
-        // The difference between the piecewise-linear lookup and its endpoint interpolation is piecewise linear,
-        // so its maximum absolute value occurs at a lookup breakpoint.
-        double p_mapping_error = 0;
-        for (auto breakpoint = param_poly->cubic_bezier.arclen_t.upper_bound(arclen_start);
-             breakpoint != param_poly->cubic_bezier.arclen_t.end() && breakpoint->first < arclen_end;
-             ++breakpoint)
-        {
-            const double p_linear = p_start + (breakpoint->first - arclen_start) * dp_ds;
-            p_mapping_error = std::max(p_mapping_error, std::abs(breakpoint->second - p_linear));
-        }
-
-        const CubicBounds u = CubicPoly(param_poly->aU, param_poly->bU, param_poly->cU, param_poly->dU).bounds(p_start, p_end);
-        const CubicBounds v = CubicPoly(param_poly->aV, param_poly->bV, param_poly->cV, param_poly->dV).bounds(p_start, p_end);
-
-        const double position_d1_p_bound = std::hypot(u.d1, v.d1);
-        const double position_d2_p_bound = std::hypot(u.d2, v.d2);
-        const double position_d3_p_bound = std::hypot(u.d3, v.d3);
-        const double u_d1_p_min_abs = (u.d1_min <= 0 && u.d1_max >= 0) ? 0 : std::min(std::abs(u.d1_min), std::abs(u.d1_max));
-        const double v_d1_p_min_abs = (v.d1_min <= 0 && v.d1_max >= 0) ? 0 : std::min(std::abs(v.d1_min), std::abs(v.d1_max));
-        const double position_d1_p_lower_bound = std::hypot(u_d1_p_min_abs, v_d1_p_min_abs);
-
-        bounds.position_d1 = position_d1_p_bound * dp_ds; // make valid for s-range
-        bounds.position_d2 = position_d2_p_bound * dp_ds * dp_ds;
-        bounds.speed_lower = position_d1_p_lower_bound;
-        bounds.tangent_d1 = position_d2_p_bound * dp_ds;
-        bounds.tangent_d2 = position_d3_p_bound * dp_ds * dp_ds;
-        bounds.lateral_d1 = bounds.tangent_d1 / bounds.speed_lower;
-        bounds.lateral_d2 =
-            bounds.tangent_d2 / bounds.speed_lower + 3 * bounds.tangent_d1 * bounds.tangent_d1 / (bounds.speed_lower * bounds.speed_lower);
-        bounds.arclength_error = position_d1_p_bound * p_mapping_error;
-        if (p_mapping_error > 0)
-            bounds.frame_mapping_error = 2 * position_d2_p_bound / bounds.speed_lower * p_mapping_error;
-        return bounds;
+        return cubic_bezier_bounds(param_poly->cubic_bezier, param_poly->s, s_start, s_end);
+    }
+    else if (const Poly3* poly3 = dynamic_cast<const Poly3*>(&geometry))
+    {
+        return cubic_bezier_bounds(poly3->cubic_bezier, poly3->s, s_start, s_end);
     }
     else
     {

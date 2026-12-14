@@ -62,6 +62,7 @@ set(SOURCES
     src/Geometries/CubicSpline.cpp
     src/Geometries/Line.cpp
     src/Geometries/ParamPoly3.cpp
+    src/Geometries/Poly3.cpp
     src/Geometries/RoadGeometry.cpp
     src/Geometries/Spiral.cpp
     src/Geometries/Spiral/odrSpiral.cpp

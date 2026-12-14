@@ -1,6 +1,7 @@
 #pragma once
 #include "libodr/Math.hpp"
 
+#include <cstddef>
 #include <set>
 
 namespace odr
@@ -12,6 +13,8 @@ struct Lane;
 struct LaneSection;
 struct RefLine;
 struct RoadGeometry;
+template<typename T, std::size_t Dim>
+struct CubicBezier;
 
 struct DerivativeBounds
 {
@@ -44,6 +47,7 @@ DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rh
 DerivativeBounds sum(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
 DerivativeBounds magnitudes(const CubicBounds& value, bool absolute_value);
 
+GeometryBounds cubic_bezier_bounds(const CubicBezier<double, 2>& bezier, double geometry_s, double s_start, double s_end);
 GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, double s_end);
 
 std::set<double> get_ref_line_mandatory_s_samples(const RefLine& ref_line, double s_start, double s_end);

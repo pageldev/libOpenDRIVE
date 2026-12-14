@@ -24,6 +24,8 @@ struct CubicPoly // a + b*dx + c*dx^2 + d*dx^3 with dx = x - x_origin
     double      evaluate(double x) const;
     double      derivative(double x) const;
     CubicBounds bounds(double x_start, double x_end) const;
+    double      get_arclen(double x_start, double x_end) const; // arc length of the curve (x, poly(x))
+    double      get_x_at_arclen(double x_start, double arclen) const;
 
     void add(const CubicPoly& other);
     void subtract(const CubicPoly& other);

@@ -4,6 +4,7 @@
 #include "libodr/Geometries/CubicSpline.h"
 #include "libodr/Geometries/Line.h"
 #include "libodr/Geometries/ParamPoly3.h"
+#include "libodr/Geometries/Poly3.h"
 #include "libodr/Geometries/RoadGeometry.h"
 #include "libodr/Geometries/Spiral.h"
 #include "libodr/Junction.h"
@@ -282,6 +283,18 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                                                                    geometry_node.attribute("cV").as_double(NAN),
                                                                                    geometry_node.attribute("dV").as_double(NAN),
                                                                                    p_range);
+                }
+                else if (geometry_type == "poly3")
+                {
+                    road->ref_line.s_to_geometry[s] = std::make_unique<Poly3>(s,
+                                                                              x,
+                                                                              y,
+                                                                              hdg,
+                                                                              length,
+                                                                              geometry_node.attribute("a").as_double(NAN),
+                                                                              geometry_node.attribute("b").as_double(NAN),
+                                                                              geometry_node.attribute("c").as_double(NAN),
+                                                                              geometry_node.attribute("d").as_double(NAN));
                 }
                 else
                 {
