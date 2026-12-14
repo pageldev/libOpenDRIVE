@@ -88,7 +88,7 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
         // compensate crossfall and superelevation to level lane
         const double alpha = road.crossfall.get(s_road_clamped, (this->id > 0));
         const double theta = road.superelevation.evaluate(s_road_clamped).value_or(0.0);
-        h = -std::tan(alpha) * std::abs(t_inner_brdr) + std::tan(theta) * (t - t_inner_brdr);
+        h = -std::tan(alpha) * std::abs(t_inner_brdr) - std::tan(theta) * (t - t_inner_brdr);
     }
     else
     {
