@@ -177,7 +177,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             link->xml_offset = next_link_node.offset_debug();
         }
         if (const pugi::xml_node neighbor_node = link_node.child("neighbor"))
-            result.errors.push_back({neighbor_node, "element <neighbor> is not supported"});
+            result.errors.push_back({neighbor_node, "<neighbor> is not supported"});
 
         // parse road type and speed
         for (const pugi::xml_node road_type_node : road_node.children("type"))
@@ -393,7 +393,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             }
 
             if (const pugi::xml_node shape_node = lateral_profile_node.child("shape"))
-                result.errors.push_back({shape_node, "element <shape> is not supported"});
+                result.errors.push_back({shape_node, "<shape> is not supported"});
         }
 
         // parse road lane sections and lanes
@@ -432,7 +432,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 }
 
                 if (const pugi::xml_node border_node = lane_node.child("border"))
-                    result.errors.push_back({border_node, "element <border> is not supported"});
+                    result.errors.push_back({border_node, "<border> is not supported"});
+                if (const pugi::xml_node visibility_node = lane_node.child("visibility"))
+                    result.errors.push_back({visibility_node, "<visibility> is not supported"});
 
                 Lane& lane =
                     lane_section->id_to_lane
@@ -498,6 +500,78 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         height_offset->xml_offset = lane_height_node.offset_debug();
                         lane.s_to_height_offset.emplace(lane_section->s + height_offset->s_offset, *height_offset);
                     }
+                }
+
+                for (const pugi::xml_node material_node : lane_node.children("material"))
+                {
+                    std::optional<LaneMaterial> material;
+                    try
+                    {
+                        material.emplace(material_node.attribute("sOffset").as_double(NAN),
+                                         try_get_attribute<std::string>(material_node, "surface"),
+                                         try_get_attribute<double>(material_node, "friction"),
+                                         try_get_attribute<double>(material_node, "roughness"));
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        result.errors.push_back({material_node, ex.what()});
+                        continue;
+                    }
+                    material->xml_offset = material_node.offset_debug();
+                    lane.s_to_material.emplace(lane_section->s + material->s_offset, std::move(*material));
+                }
+
+                for (const pugi::xml_node speed_node : lane_node.children("speed"))
+                {
+                    std::optional<LaneSpeed> speed;
+                    try
+                    {
+                        speed.emplace(speed_node.attribute("sOffset").as_double(NAN),
+                                      speed_node.attribute("max").as_double(NAN),
+                                      try_get_attribute<std::string>(speed_node, "unit"));
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        result.errors.push_back({speed_node, ex.what()});
+                        continue;
+                    }
+                    speed->xml_offset = speed_node.offset_debug();
+                    lane.s_to_speed.emplace(lane_section->s + speed->s_offset, std::move(*speed));
+                }
+
+                for (const pugi::xml_node access_node : lane_node.children("access"))
+                {
+                    std::optional<LaneAccess> access;
+                    try
+                    {
+                        const auto restriction = try_get_enum<LaneAccess::Restriction>(access_node, "restriction", true);
+                        require_or_throw((bool)restriction, "restriction '{}' invalid", access_node.attribute("restriction").as_string(""));
+                        access.emplace(
+                            access_node.attribute("sOffset").as_double(NAN), *restriction, try_get_enum<LaneAccess::Rule>(access_node, "rule"));
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        result.errors.push_back({access_node, ex.what()});
+                        continue;
+                    }
+                    access->xml_offset = access_node.offset_debug();
+                    lane.s_to_access.emplace(lane_section->s + access->s_offset, std::move(*access));
+                }
+
+                for (const pugi::xml_node rule_node : lane_node.children("rule"))
+                {
+                    std::optional<LaneRule> rule;
+                    try
+                    {
+                        rule.emplace(rule_node.attribute("sOffset").as_double(NAN), rule_node.attribute("value").as_string(""));
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        result.errors.push_back({rule_node, ex.what()});
+                        continue;
+                    }
+                    rule->xml_offset = rule_node.offset_debug();
+                    lane.s_to_rule.emplace(lane_section->s + rule->s_offset, std::move(*rule));
                 }
 
                 for (const pugi::xml_node roadmark_node : lane_node.children("roadMark"))
@@ -1040,6 +1114,14 @@ void OpenDriveMap::set_node_parents()
                 lane.set_parent(&lane_section);
                 for (auto& [_, height] : lane.s_to_height_offset)
                     height.set_parent(&lane);
+                for (auto& [_, material] : lane.s_to_material)
+                    material.set_parent(&lane);
+                for (auto& [_, speed] : lane.s_to_speed)
+                    speed.set_parent(&lane);
+                for (auto& [_, access] : lane.s_to_access)
+                    access.set_parent(&lane);
+                for (auto& [_, rule] : lane.s_to_rule)
+                    rule.set_parent(&lane);
                 for (auto& [_, road_mark] : lane.s_to_road_mark)
                 {
                     road_mark.set_parent(&lane);

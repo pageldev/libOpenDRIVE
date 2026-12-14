@@ -27,6 +27,68 @@ struct HeightOffset : public OdrNode
     double outer;
 };
 
+struct LaneMaterial : public OdrNode
+{
+    LaneMaterial(double                     s_offset,
+                 std::optional<std::string> surface = std::nullopt,
+                 std::optional<double>      friction = std::nullopt,
+                 std::optional<double>      roughness = std::nullopt);
+
+    double                     s_offset;
+    std::optional<std::string> surface;
+    std::optional<double>      friction;
+    std::optional<double>      roughness;
+};
+
+struct LaneSpeed : public OdrNode
+{
+    LaneSpeed(double s_offset, double max, std::optional<std::string> unit = std::nullopt);
+
+    double                     s_offset;
+    double                     max;
+    std::optional<std::string> unit;
+};
+
+struct LaneAccess : public OdrNode
+{
+    enum class Restriction
+    {
+        AutonomousTraffic,
+        Bicycle,
+        Bus,
+        Delivery,
+        Emergency,
+        Motorcycle,
+        None,
+        PassengerCar,
+        Pedestrian,
+        Simulator,
+        Taxi,
+        ThroughTraffic,
+        Truck
+    };
+
+    enum class Rule
+    {
+        Allow,
+        Deny
+    };
+
+    LaneAccess(double s_offset, Restriction restriction, std::optional<Rule> rule = std::nullopt);
+
+    double              s_offset;
+    Restriction         restriction;
+    std::optional<Rule> rule;
+};
+
+struct LaneRule : public OdrNode
+{
+    LaneRule(double s_offset, const std::string& value);
+
+    double      s_offset;
+    std::string value;
+};
+
 struct LaneKey
 {
     LaneKey(const std::string& road_id, double lane_section_s, int lane_id);
@@ -108,8 +170,12 @@ struct Lane : public OdrNode
     CubicProfile lane_width;
     CubicProfile outer_border;
 
-    std::map<double, HeightOffset> s_to_height_offset;
-    std::map<double, RoadMark>     s_to_road_mark;
+    std::map<double, HeightOffset>    s_to_height_offset;
+    std::map<double, LaneMaterial>    s_to_material;
+    std::map<double, LaneSpeed>       s_to_speed;
+    std::map<double, LaneRule>        s_to_rule;
+    std::map<double, RoadMark>        s_to_road_mark;
+    std::multimap<double, LaneAccess> s_to_access;
 };
 
 } // namespace odr

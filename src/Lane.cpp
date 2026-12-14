@@ -26,6 +26,30 @@ HeightOffset::HeightOffset(double s_offset, double inner, double outer) : s_offs
     require_or_throw(!std::isnan(outer), "outer border must not be NaN");
 }
 
+LaneMaterial::LaneMaterial(double s_offset, std::optional<std::string> surface, std::optional<double> friction, std::optional<double> roughness) :
+    s_offset(s_offset), surface(surface), friction(friction), roughness(roughness)
+{
+    require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
+    require_or_throw(!friction || *friction >= 0, "friction must be greater than or equal to 0");
+    require_or_throw(!roughness || *roughness >= 0, "roughness must be greater than or equal to 0");
+}
+
+LaneSpeed::LaneSpeed(double s_offset, double max, std::optional<std::string> unit) : s_offset(s_offset), max(max), unit(unit)
+{
+    require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
+    require_or_throw(max >= 0, "max must be greater than or equal to 0 (got {})", max);
+}
+
+LaneAccess::LaneAccess(double s_offset, Restriction restriction, std::optional<Rule> rule) : s_offset(s_offset), restriction(restriction), rule(rule)
+{
+    require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
+}
+
+LaneRule::LaneRule(double s_offset, const std::string& value) : s_offset(s_offset), value(value)
+{
+    require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
+}
+
 LaneKey::LaneKey(const std::string& road_id, double lane_section_s, int lane_id) : road_id(road_id), lane_section_s(lane_section_s), lane_id(lane_id)
 {
 }
