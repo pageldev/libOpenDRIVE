@@ -6,29 +6,28 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <utility>
 
 namespace odr
 {
 
+const Crossfall::Record* Crossfall::get_record(double s, bool on_left_side) const
+{
+    const Side side = on_left_side ? Side::Left : Side::Right;
+    for (auto iter = std::make_reverse_iterator(this->records.upper_bound(s)); iter != this->records.rend(); iter++)
+    {
+        if (iter->second.side == Side::Both || iter->second.side == side)
+            return &iter->second;
+    }
+    return nullptr;
+}
+
 double Crossfall::get(double s, bool on_left_side) const
 {
-    if (this->records.empty())
-        return 0;
-
-    auto record_iter = this->records.upper_bound(s);
-    if (record_iter != this->records.begin())
-        record_iter--;
-
-    const Record& record = record_iter->second;
-
-    if (on_left_side && record.side == Side::Right)
-        return 0;
-    if (!on_left_side && record.side == Side::Left)
-        return 0;
-
-    return record.poly.evaluate(s);
+    const Record* record = this->get_record(s, on_left_side);
+    return record ? record->poly.evaluate(s) : 0;
 }
 
 RoadLink::RoadLink(const std::string&          element_id,

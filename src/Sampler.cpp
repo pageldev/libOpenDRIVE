@@ -117,14 +117,8 @@ IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, cons
     interval.inner = inner_poly ? inner_poly->bounds(s_start, s_end) : CubicBounds{};
     interval.width = width_poly.bounds(s_start, s_end);
 
-    const auto crossfall_record_iter = road.crossfall.records.upper_bound(s_mid); // first element > s_mid
-    if (crossfall_record_iter != road.crossfall.records.begin())
-    {
-        const Crossfall::Record& record = std::prev(crossfall_record_iter)->second;
-        const bool excluded = (lane.id > 0 && record.side == Crossfall::Side::Right) || (lane.id < 0 && record.side == Crossfall::Side::Left);
-        if (!excluded)
-            interval.crossfall = tan_bounds(record.poly.bounds(s_start, s_end));
-    }
+    if (const Crossfall::Record* record = road.crossfall.get_record(s_mid, lane.id > 0))
+        interval.crossfall = tan_bounds(record->poly.bounds(s_start, s_end));
 
     const auto height_record_iter = lane.s_to_height_offset.upper_bound(s_mid);
     if (height_record_iter != lane.s_to_height_offset.begin())

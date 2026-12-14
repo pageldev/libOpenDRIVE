@@ -31,9 +31,10 @@ struct Crossfall
         Side      side = Side::Both;
     };
 
-    double get(double s, bool on_left_side) const;
+    const Record* get_record(double s, bool on_left_side) const;
+    double        get(double s, bool on_left_side) const;
 
-    std::map<double, Record> records;
+    std::multimap<double, Record> records; // left and right records may share the same s
 };
 
 struct RoadLink : public OdrNode

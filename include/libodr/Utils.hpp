@@ -56,8 +56,8 @@ std::set<K> get_map_keys(const std::map<K, V>& input_map)
     return retval;
 }
 
-template<class V>
-void insert_map_keys_if_in_range(std::set<double>& target_set, const std::map<double, V>& input_map, double a, double b)
+template<class Map>
+void insert_map_keys_if_in_range(std::set<double>& target_set, const Map& input_map, double a, double b)
 {
     for (const auto& [s, _] : input_map)
     {
