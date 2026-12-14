@@ -16,14 +16,14 @@ struct CubicBounds
     double d3 = 0;
 };
 
-struct CubicPoly
+struct CubicPoly // a + b*dx + c*dx^2 + d*dx^3 with dx = x - x_origin
 {
     CubicPoly() = default;
-    CubicPoly(double a, double b, double c, double d, double s_origin = 0.0);
+    CubicPoly(double a, double b, double c, double d, double x_origin = 0.0);
 
-    double      evaluate(double s) const;
-    double      derivative(double s) const;
-    CubicBounds bounds(double s_start, double s_end) const;
+    double      evaluate(double x) const;
+    double      derivative(double x) const;
+    CubicBounds bounds(double x_start, double x_end) const;
 
     void add(const CubicPoly& other);
     void subtract(const CubicPoly& other);
@@ -35,10 +35,10 @@ struct CubicPoly
     double b = 0;
     double c = 0;
     double d = 0;
-    double s_origin = 0;
+    double x_origin = 0;
 
 private:
-    void rebase(double s_origin_new);
+    void rebase(double x_origin_new);
 };
 
 struct CubicProfile

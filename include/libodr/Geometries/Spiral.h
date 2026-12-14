@@ -18,12 +18,10 @@ struct Spiral : public RoadGeometry
 
     double curv_start;
     double curv_end;
-    double spiral_s_start; // internal s (curv_start/c_dot) != road s
-    double spiral_s_end;
     double c_dot;
 
 private:
-    double spiral_s_origin;
+    double spiral_arclen_origin;
     double spiral_x_origin;
     double spiral_y_origin;
     double spiral_hdg_origin;

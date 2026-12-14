@@ -16,10 +16,8 @@ Spiral::Spiral(double s, double x, double y, double hdg, double length, double c
     require_or_throw(!std::isnan(curv_end), "curvEnd must not be NaN");
 
     this->c_dot = (curv_end - curv_start) / length;
-    this->spiral_s_start = curv_start / c_dot;
-    this->spiral_s_end = curv_end / c_dot;
-    spiral_s_origin = curv_start / c_dot;
-    odrSpiral(spiral_s_origin, c_dot, &spiral_x_origin, &spiral_y_origin, &spiral_hdg_origin);
+    spiral_arclen_origin = curv_start / c_dot;
+    odrSpiral(spiral_arclen_origin, c_dot, &spiral_x_origin, &spiral_y_origin, &spiral_hdg_origin);
 }
 
 std::unique_ptr<RoadGeometry> Spiral::clone() const
@@ -30,7 +28,7 @@ std::unique_ptr<RoadGeometry> Spiral::clone() const
 Vec2D Spiral::get_xy(double s) const
 {
     double xs_spiral, ys_spiral, as_spiral;
-    odrSpiral(s - this->s + spiral_s_origin, c_dot, &xs_spiral, &ys_spiral, &as_spiral);
+    odrSpiral(s - this->s + spiral_arclen_origin, c_dot, &xs_spiral, &ys_spiral, &as_spiral);
 
     const double hdg_rotation = hdg - spiral_hdg_origin;
     const double xt = (std::cos(hdg_rotation) * (xs_spiral - spiral_x_origin)) - (std::sin(hdg_rotation) * (ys_spiral - spiral_y_origin)) + x;
@@ -41,7 +39,7 @@ Vec2D Spiral::get_xy(double s) const
 Vec2D Spiral::derivative(double s) const
 {
     double xs_spiral, ys_spiral, as_spiral;
-    odrSpiral(s - this->s + spiral_s_origin, c_dot, &xs_spiral, &ys_spiral, &as_spiral);
+    odrSpiral(s - this->s + spiral_arclen_origin, c_dot, &xs_spiral, &ys_spiral, &as_spiral);
     const double hdg_s = as_spiral + hdg - spiral_hdg_origin;
     const double dx = std::cos(hdg_s);
     const double dy = std::sin(hdg_s);

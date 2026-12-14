@@ -21,7 +21,7 @@ namespace odr
 
 HeightOffset::HeightOffset(double s_offset, double inner, double outer) : s_offset(s_offset), inner(inner), outer(outer)
 {
-    require_or_throw(s_offset >= 0, "s must be greater than or equal to 0 (got {})", s_offset);
+    require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
     require_or_throw(!std::isnan(inner), "inner border must not be NaN");
     require_or_throw(!std::isnan(outer), "outer border must not be NaN");
 }

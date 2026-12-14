@@ -10,46 +10,46 @@
 namespace odr
 {
 
-CubicPoly::CubicPoly(double a, double b, double c, double d, double s_origin) : a(a), b(b), c(c), d(d), s_origin(s_origin)
+CubicPoly::CubicPoly(double a, double b, double c, double d, double x_origin) : a(a), b(b), c(c), d(d), x_origin(x_origin)
 {
     require_or_throw(std::isfinite(a), "a must not be NaN");
     require_or_throw(std::isfinite(b), "b must not be NaN");
     require_or_throw(std::isfinite(c), "c must not be NaN");
     require_or_throw(std::isfinite(d), "d must not be NaN");
-    require_or_throw(std::isfinite(s_origin), "s origin must not be NaN");
+    require_or_throw(std::isfinite(x_origin), "x origin must not be NaN");
 }
 
-double CubicPoly::evaluate(double s) const
+double CubicPoly::evaluate(double x) const
 {
-    const double ds = s - s_origin;
-    return a + ds * (b + ds * (c + ds * d));
+    const double dx = x - x_origin;
+    return a + dx * (b + dx * (c + dx * d));
 }
 
-double CubicPoly::derivative(double s) const
+double CubicPoly::derivative(double x) const
 {
-    const double ds = s - s_origin;
-    return b + ds * (2 * c + 3 * ds * d);
+    const double dx = x - x_origin;
+    return b + dx * (2 * c + 3 * dx * d);
 }
 
-CubicBounds CubicPoly::bounds(double s_start, double s_end) const
+CubicBounds CubicPoly::bounds(double x_start, double x_end) const
 {
     CubicBounds out;
 
-    s_start -= s_origin;
-    s_end -= s_origin;
-    const auto evaluate_local = [&](double ds) { return a + ds * (b + ds * (c + ds * d)); };
-    const auto derivative_local = [&](double ds) { return b + ds * (2 * c + 3 * ds * d); };
+    const double dx_start = x_start - x_origin;
+    const double dx_end = x_end - x_origin;
+    const auto   evaluate_local = [&](double dx) { return a + dx * (b + dx * (c + dx * d)); };
+    const auto   derivative_local = [&](double dx) { return b + dx * (2 * c + 3 * dx * d); };
 
-    const double val_start = evaluate_local(s_start);
-    const double val_end = evaluate_local(s_end);
+    const double val_start = evaluate_local(dx_start);
+    const double val_end = evaluate_local(dx_end);
     out.min = std::min(val_start, val_end);
     out.max = std::max(val_start, val_end);
 
-    const auto include_in_range = [&](double& lower, double& upper, double s, const auto& evaluate)
+    const auto include_in_range = [&](double& lower, double& upper, double dx, const auto& evaluate)
     {
-        if (s > s_start && s < s_end)
+        if (dx > dx_start && dx < dx_end)
         {
-            const double value = evaluate(s);
+            const double value = evaluate(dx);
             lower = std::min(lower, value);
             upper = std::max(upper, value);
         }
@@ -68,29 +68,29 @@ CubicBounds CubicPoly::bounds(double s_start, double s_end) const
     else if (c != 0) // d == 0, c != 0 -> linear derivative
         include_in_range(out.min, out.max, -b / (2 * c), evaluate_local);
 
-    out.d1_min = std::min(derivative_local(s_start), derivative_local(s_end));
-    out.d1_max = std::max(derivative_local(s_start), derivative_local(s_end));
+    out.d1_min = std::min(derivative_local(dx_start), derivative_local(dx_end));
+    out.d1_max = std::max(derivative_local(dx_start), derivative_local(dx_end));
     if (d != 0)
         include_in_range(out.d1_min, out.d1_max, -c / (3 * d), derivative_local);
 
     out.d1 = std::max(std::abs(out.d1_min), std::abs(out.d1_max));
-    out.d2 = std::max(std::abs(2 * c + 6 * d * s_start), std::abs(2 * c + 6 * d * s_end));
+    out.d2 = std::max(std::abs(2 * c + 6 * d * dx_start), std::abs(2 * c + 6 * d * dx_end));
     out.d3 = std::abs(6 * d);
 
     return out;
 }
 
-void CubicPoly::rebase(double s_origin_new)
+void CubicPoly::rebase(double x_origin_new)
 {
-    a = evaluate(s_origin_new);
-    b = derivative(s_origin_new);
-    c += 3 * (s_origin_new - s_origin) * d;
-    s_origin = s_origin_new;
+    a = evaluate(x_origin_new);
+    b = derivative(x_origin_new);
+    c += 3 * (x_origin_new - x_origin) * d;
+    x_origin = x_origin_new;
 }
 
 void CubicPoly::add(const CubicPoly& other)
 {
-    const double new_origin = std::max(s_origin, other.s_origin);
+    const double new_origin = std::max(x_origin, other.x_origin);
     rebase(new_origin);
     CubicPoly other_rebased = other;
     other_rebased.rebase(new_origin);
@@ -103,7 +103,7 @@ void CubicPoly::add(const CubicPoly& other)
 
 void CubicPoly::subtract(const CubicPoly& other)
 {
-    const double new_origin = std::max(s_origin, other.s_origin);
+    const double new_origin = std::max(x_origin, other.x_origin);
     rebase(new_origin);
     CubicPoly other_rebased = other;
     other_rebased.rebase(new_origin);
