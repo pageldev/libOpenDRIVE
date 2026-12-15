@@ -43,6 +43,7 @@ struct EdgePoints
 };
 
 DerivativeBounds tan_bounds(const CubicBounds& angle);
+DerivativeBounds reciprocal_bounds(const CubicBounds& x);
 DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
 DerivativeBounds sum(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
 DerivativeBounds magnitudes(const CubicBounds& value);

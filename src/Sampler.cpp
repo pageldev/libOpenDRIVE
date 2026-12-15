@@ -159,6 +159,14 @@ DerivativeBounds tan_bounds(const CubicBounds& angle)
     return {value, sec_squared * angle.d1, sec_squared * angle.d2 + 2 * sec_squared * value * angle.d1 * angle.d1};
 }
 
+DerivativeBounds reciprocal_bounds(const CubicBounds& x)
+{
+    if (x.min <= 0 && x.max >= 0)
+        return {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+    const double value = 1 / std::min(std::abs(x.min), std::abs(x.max));
+    return {value, value * value * x.d1, value * value * (x.d2 + 2 * value * x.d1 * x.d1)};
+}
+
 DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rhs)
 {
     return {lhs.value * rhs.value, lhs.d1 * rhs.value + lhs.value * rhs.d1, lhs.d2 * rhs.value + 2 * lhs.d1 * rhs.d1 + lhs.value * rhs.d2};
@@ -309,7 +317,7 @@ void RefLineSampler::refine_interval(std::set<double>& samples, double s_start, 
 {
     const IntervalBounds interval = get_ref_line_interval_bounds(ref_line, s_start, s_end).interval;
     const double         error = curve_error(interval, CubicBounds{}, DerivativeBounds{});
-    if (std::isfinite(error) && std::nextafter(error, std::numeric_limits<double>::infinity()) <= eps)
+    if (error < eps)
         return;
 
     const double s_mid = 0.5 * (s_start + s_end);
@@ -360,7 +368,7 @@ void RoadSampler::refine_interval(std::set<double>& samples, double s_start, dou
 
     const IntervalBounds interval = get_road_interval_bounds(road, s_start, s_end);
     const double         error = curve_error(interval, lateral, DerivativeBounds{});
-    if (std::isfinite(error) && std::nextafter(error, std::numeric_limits<double>::infinity()) <= eps)
+    if (error < eps)
     {
         samples.insert(s_end);
         return;
@@ -484,19 +492,12 @@ void LaneSampler::refine_border_interval(std::set<double>& samples, double s_sta
     height = sum(height, magnitudes(is_zero_width ? interval.inner_height_offset : interval.outer_height_offset));
     if (!is_zero_width && t_offset != 0 && max_abs(interval.height_offset_delta) != 0)
     {
-        const CubicBounds& width = interval.width;
-        const bool         contains_zero = width.min <= 0 && width.max >= 0; // -> infinite bounds
-        const double inv_width = contains_zero ? std::numeric_limits<double>::infinity() : 1 / std::min(std::abs(width.min), std::abs(width.max));
-
-        DerivativeBounds t_offset_by_width; // bounds of t_offset / width
-        t_offset_by_width.value = std::abs(t_offset) * inv_width;
-        t_offset_by_width.d1 = t_offset_by_width.value * inv_width * width.d1;
-        t_offset_by_width.d2 = t_offset_by_width.value * inv_width * (width.d2 + 2 * width.d1 * width.d1 * inv_width);
+        const DerivativeBounds t_offset_by_width = product({std::abs(t_offset)}, reciprocal_bounds(interval.width));
         height = sum(height, product(magnitudes(interval.height_offset_delta), t_offset_by_width));
     }
 
     const double error = curve_error(interval, border_line, height);
-    if (std::isfinite(error) && std::nextafter(error, std::numeric_limits<double>::infinity()) <= eps)
+    if (error < eps)
         return;
 
     require_or_throw(s_mid > s_start && s_mid < s_end, "eps {} is too small to represent lane border", eps);
@@ -525,7 +526,7 @@ void LaneSampler::refine_interval(
     // splitting a bilinear ruled patch into two triangles adds at most one quarter of its twist vector
     const double twist = 0.25 * norm(add(sub(start.outer, end.outer), sub(end.inner, start.inner)));
     const double error = std::max(edge_error(true), edge_error(false)) + twist;
-    if (std::isfinite(error) && std::nextafter(error, std::numeric_limits<double>::infinity()) <= eps)
+    if (error < eps)
         return;
 
     require_or_throw(s_mid > s_start && s_mid < s_end, "eps {} is too small to represent lane mesh", eps);
