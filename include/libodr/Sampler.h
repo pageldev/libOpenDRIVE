@@ -45,7 +45,7 @@ struct EdgePoints
 DerivativeBounds tan_bounds(const CubicBounds& angle);
 DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
 DerivativeBounds sum(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
-DerivativeBounds magnitudes(const CubicBounds& value, bool absolute_value);
+DerivativeBounds magnitudes(const CubicBounds& value);
 
 GeometryBounds cubic_bezier_bounds(const CubicBezier<double, 2>& bezier, double geometry_s, double s_start, double s_end);
 GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, double s_end);

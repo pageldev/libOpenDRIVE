@@ -321,7 +321,14 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         std::map<std::string /*x path query*/, CubicProfile&> cubic_profile_fields{
             {".//elevationProfile//elevation", road->ref_line.elevation_profile}, {".//lanes//laneOffset", road->lane_offset}};
         if (with_lateral_profile)
+        {
             cubic_profile_fields.insert({".//lateralProfile//superelevation", road->superelevation});
+            const pugi::xml_node lateral_profile_node = road_node.child("lateralProfile");
+            if (const pugi::xml_node crossfall_node = lateral_profile_node.child("crossfall"))
+                result.errors.push_back({crossfall_node, "<crossfall> is not supported"});
+            if (const pugi::xml_node shape_node = lateral_profile_node.child("shape"))
+                result.errors.push_back({shape_node, "<shape> is not supported"});
+        }
 
         // parse elevation profiles, lane offsets, superelevation
         bool invalid_cubic = false;
@@ -361,38 +368,6 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             CubicProfile z_offset;
             z_offset.s_to_poly.emplace(0.0, CubicPoly(this->header.offset->z, 0, 0, 0));
             road->ref_line.elevation_profile = road->ref_line.elevation_profile.add(z_offset);
-        }
-
-        // parse crossfall - has extra attribute side
-        const pugi::xml_node lateral_profile_node = road_node.child("lateralProfile");
-        if (with_lateral_profile)
-        {
-            for (const pugi::xml_node crossfall_node : lateral_profile_node.children("crossfall"))
-            {
-                const double s = crossfall_node.attribute("s").as_double(NAN);
-
-                std::optional<CubicPoly> crossfall_poly;
-                try
-                {
-                    require_or_throw(s >= 0, "s must be greater than or equal to 0 (got {})", s);
-                    crossfall_poly.emplace(crossfall_node.attribute("a").as_double(NAN),
-                                           crossfall_node.attribute("b").as_double(NAN),
-                                           crossfall_node.attribute("c").as_double(NAN),
-                                           crossfall_node.attribute("d").as_double(NAN),
-                                           s);
-                }
-                catch (const std::exception& ex)
-                {
-                    result.errors.push_back({crossfall_node, ex.what()});
-                    continue;
-                }
-
-                const std::optional<Crossfall::Side> side = try_get_enum<Crossfall::Side>(crossfall_node, "side");
-                road->crossfall.records.emplace(s, Crossfall::Record{*crossfall_poly, side.value_or(Crossfall::Side::Both)}); // default to 'both'
-            }
-
-            if (const pugi::xml_node shape_node = lateral_profile_node.child("shape"))
-                result.errors.push_back({shape_node, "<shape> is not supported"});
         }
 
         // parse road lane sections and lanes

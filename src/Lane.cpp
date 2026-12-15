@@ -85,14 +85,9 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     // "keep lane on level, .i.e. do not apply superelevation or crossfall"
     if (this->level.value_or(false))
     {
-        // compensate crossfall and superelevation to level lane
-        const double alpha = road.crossfall.get(s_road_clamped, (this->id > 0));
+        // compensate superelevation to level lane
         const double theta = road.superelevation.evaluate(s_road_clamped).value_or(0.0);
-        h = -std::tan(alpha) * std::abs(t_inner_brdr) - std::tan(theta) * (t - t_inner_brdr);
-    }
-    else
-    {
-        h = -std::tan(road.crossfall.get(s_road_clamped, (this->id > 0))) * std::abs(t);
+        h = -std::tan(theta) * (t - t_inner_brdr);
     }
 
     // OpenDRIVE® Format Specification, Rev. 1.4, 5.3.7.2.1.1.9 Lane Height Record:

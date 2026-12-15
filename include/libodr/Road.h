@@ -14,29 +14,6 @@
 namespace odr
 {
 
-struct Crossfall
-{
-    enum class Side
-    {
-        Both,
-        Left,
-        Right
-    };
-
-    Crossfall() = default;
-
-    struct Record
-    {
-        CubicPoly poly;
-        Side      side = Side::Both;
-    };
-
-    const Record* get_record(double s, bool on_left_side) const;
-    double        get(double s, bool on_left_side) const;
-
-    std::multimap<double, Record> records; // left and right records may share the same s
-};
-
 struct RoadLink : public OdrNode
 {
     enum class Type
@@ -113,7 +90,6 @@ public:
 
     CubicProfile lane_offset;
     CubicProfile superelevation;
-    Crossfall    crossfall;
     RefLine      ref_line;
 
     std::map<double, LaneSection>     s_to_lane_section;
