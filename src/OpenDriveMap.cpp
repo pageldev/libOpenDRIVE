@@ -497,7 +497,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                             continue;
                         }
                         height_offset->xml_offset = lane_height_node.offset_debug();
-                        lane.s_to_height_offset.emplace(lane_section->s + height_offset->s_offset, *height_offset);
+                        if (!lane.s_to_height_offset.emplace(lane_section->s + height_offset->s_offset, *height_offset).second)
+                            result.errors.push_back({lane_height_node, "attribute 'sOffset' has a duplicate value"});
                     }
                 }
 

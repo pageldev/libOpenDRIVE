@@ -18,7 +18,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -38,11 +37,12 @@ struct IntervalBounds
     CubicBounds inner;
     CubicBounds width;
     CubicBounds theta;
+    CubicBounds inner_height_offset;
+    CubicBounds outer_height_offset;
+    CubicBounds height_offset_delta; // outer - inner
 
     DerivativeBounds crossfall;
 
-    double inner_height_offset = 0;
-    double outer_height_offset = 0;
     double ref_line_d1 = 0;
     double ref_line_d2 = 0;
     double frame_d1 = 0;
@@ -100,6 +100,11 @@ IntervalBounds get_road_interval_bounds(const Road& road, double s_start, double
     return interval;
 }
 
+CubicBounds linear_bounds(double start, double end, double length)
+{
+    return CubicPoly(start, (end - start) / length, 0, 0).bounds(0, length);
+}
+
 // precondition: s-interval is a breakpoint-free interval (single geometry etc..)
 IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, const Lane& inner_lane, double s_start, double s_end)
 {
@@ -120,12 +125,11 @@ IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, cons
     if (const Crossfall::Record* record = road.crossfall.get_record(s_mid, lane.id > 0))
         interval.crossfall = tan_bounds(record->poly.bounds(s_start, s_end));
 
-    const auto height_record_iter = lane.s_to_height_offset.upper_bound(s_mid);
-    if (height_record_iter != lane.s_to_height_offset.begin())
-    {
-        interval.inner_height_offset = std::prev(height_record_iter)->second.inner;
-        interval.outer_height_offset = std::prev(height_record_iter)->second.outer;
-    }
+    const auto [inner_start, outer_start] = lane.get_height_offset(s_start);
+    const auto [inner_end, outer_end] = lane.get_height_offset(s_end);
+    interval.inner_height_offset = linear_bounds(inner_start, inner_end, s_end - s_start);
+    interval.outer_height_offset = linear_bounds(outer_start, outer_end, s_end - s_start);
+    interval.height_offset_delta = linear_bounds(outer_start - inner_start, outer_end - inner_end, s_end - s_start);
 
     return interval;
 }
@@ -485,30 +489,20 @@ void LaneSampler::refine_border_interval(std::set<double>& samples, double s_sta
     // Lane heights are linearly interpolated between the inner and outer lane
     // borders. At outer_border + t_offset this is
     // outer_height + t_offset * (outer_height - inner_height) / lane_width.
-    const double height_delta = interval.outer_height_offset - interval.inner_height_offset;
-    if (height_delta == 0)
-        height.value += std::abs(interval.inner_height_offset);
-    else if (interval.width.min == 0 && interval.width.max == 0)
-        height.value += std::abs(interval.inner_height_offset); // get_surface_pt uses the inner height for a zero-width lane
-    else
+    // get_surface_pt uses the inner height for a zero-width lane.
+    const bool is_zero_width = interval.width.min == 0 && interval.width.max == 0;
+    height = sum(height, magnitudes(is_zero_width ? interval.inner_height_offset : interval.outer_height_offset, false));
+    if (!is_zero_width && t_offset != 0 && max_abs(interval.height_offset_delta) != 0)
     {
-        if (t_offset == 0)
-            height.value += std::abs(interval.outer_height_offset);
-        else if (interval.width.min <= 0 && interval.width.max >= 0) // width contains zero -> infinite bounds
-        {
-            height.value = std::numeric_limits<double>::infinity();
-            height.d1 = std::numeric_limits<double>::infinity();
-            height.d2 = std::numeric_limits<double>::infinity();
-        }
-        else
-        {
-            const double min_abs_width = std::min(std::abs(interval.width.min), std::abs(interval.width.max));
-            const double scale = std::abs(t_offset * height_delta);
-            height.value += std::abs(interval.outer_height_offset) + scale / min_abs_width;
-            height.d1 += scale * interval.width.d1 / (min_abs_width * min_abs_width);
-            height.d2 += scale * (interval.width.d2 / (min_abs_width * min_abs_width) +
-                                  2 * interval.width.d1 * interval.width.d1 / (min_abs_width * min_abs_width * min_abs_width));
-        }
+        const CubicBounds& width = interval.width;
+        const bool         contains_zero = width.min <= 0 && width.max >= 0; // -> infinite bounds
+        const double inv_width = contains_zero ? std::numeric_limits<double>::infinity() : 1 / std::min(std::abs(width.min), std::abs(width.max));
+
+        DerivativeBounds t_offset_by_width; // bounds of t_offset / width
+        t_offset_by_width.value = std::abs(t_offset) * inv_width;
+        t_offset_by_width.d1 = t_offset_by_width.value * inv_width * width.d1;
+        t_offset_by_width.d2 = t_offset_by_width.value * inv_width * (width.d2 + 2 * width.d1 * width.d1 * inv_width);
+        height = sum(height, product(magnitudes(interval.height_offset_delta, false), t_offset_by_width));
     }
 
     const double error = curve_error(interval, border_line, height);
@@ -527,31 +521,20 @@ void LaneSampler::refine_interval(
     const double         s_mid = 0.5 * (s_start + s_end);
     const IntervalBounds interval = get_lane_interval_bounds(road, lane, inner_lane, s_start, s_end);
 
-    const auto edge_error = [&](const CubicBounds& edge, bool outer, double height_offset)
+    const bool is_level = lane.level.value_or(false);
+    const auto edge_error = [&](bool outer)
     {
-        DerivativeBounds height = product(interval.crossfall, magnitudes(interval.inner, true));
-        if (!lane.level.value_or(false))
-            height = product(interval.crossfall, magnitudes(edge, true));
-        else if (outer)
-        {
-            CubicBounds width;
-            width.min = edge.min - interval.inner.max;
-            width.max = edge.max - interval.inner.min;
-            width.d1 = edge.d1 + interval.inner.d1;
-            width.d2 = edge.d2 + interval.inner.d2;
-            width.d3 = edge.d3 + interval.inner.d3;
-            height = sum(height, product(tan_bounds(interval.theta), magnitudes(width, false)));
-        }
-        height.value += std::abs(height_offset);
-
+        const CubicBounds& edge = outer ? interval.outer : interval.inner;
+        DerivativeBounds   height = product(interval.crossfall, magnitudes(is_level ? interval.inner : edge, true));
+        if (is_level && outer)
+            height = sum(height, product(tan_bounds(interval.theta), magnitudes(interval.width, false)));
+        height = sum(height, magnitudes(outer ? interval.outer_height_offset : interval.inner_height_offset, false));
         return curve_error(interval, edge, height);
     };
 
     // splitting a bilinear ruled patch into two triangles adds at most one quarter of its twist vector
     const double twist = 0.25 * norm(add(sub(start.outer, end.outer), sub(end.inner, start.inner)));
-    const double error =
-        std::max(edge_error(interval.outer, true, interval.outer_height_offset), edge_error(interval.inner, false, interval.inner_height_offset)) +
-        twist;
+    const double error = std::max(edge_error(true), edge_error(false)) + twist;
     if (std::isfinite(error) && std::nextafter(error, std::numeric_limits<double>::infinity()) <= eps)
         return;
 

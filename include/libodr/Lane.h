@@ -155,6 +155,7 @@ struct Lane : public OdrNode
 
     Vec3D get_surface_pt(double s, double t, double h_offset = 0, bool allow_extrapolate = true) const;
     Vec3D get_centerline_point(double s, double h_offset = 0, bool allow_extrapolate = true) const;
+    Vec2D get_height_offset(double s) const; // {inner, outer}, linearly interpolated between <height> records
 
     bool follows_road_direction() const;
 
