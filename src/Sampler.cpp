@@ -122,8 +122,8 @@ IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, cons
     interval.inner = inner_poly ? inner_poly->bounds(s_start, s_end) : CubicBounds{};
     interval.width = width_poly.bounds(s_start, s_end);
 
-    const auto [inner_start, outer_start] = lane.get_height_offset(s_start);
-    const auto [inner_end, outer_end] = lane.get_height_offset(s_end);
+    const auto [inner_start, outer_start] = get_height_offset(lane, s_start);
+    const auto [inner_end, outer_end] = get_height_offset(lane, s_end);
     interval.inner_height_offset = linear_bounds(inner_start, inner_end, s_end - s_start);
     interval.outer_height_offset = linear_bounds(outer_start, outer_end, s_end - s_start);
     interval.height_offset_delta = linear_bounds(outer_start - inner_start, outer_end - inner_end, s_end - s_start);

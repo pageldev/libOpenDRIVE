@@ -145,6 +145,30 @@ inline const Lane& get_inner_non_level_lane(const Lane& lane)
     return lane_section.id_to_lane.at(inner_lane_id);
 }
 
+// {inner, outer}, linearly interpolated between <height> records, starting at zero
+inline Vec2D get_height_offset(const Lane& lane, double s)
+{
+    const auto next_iter = lane.s_to_height_offset.upper_bound(s); // first element > s
+    if (next_iter == lane.s_to_height_offset.begin())              // no records or s before first <height> record
+    {
+        if (next_iter == lane.s_to_height_offset.end())
+            return {0.0, 0.0};
+
+        // s before first <height>: ramp up from zero at the lane section start
+        const auto& [s_first, first] = *next_iter;
+        const double p = std::max(0.0, 1 - (s_first - s) / first.s_offset);
+        return {p * first.inner, p * first.outer};
+    }
+
+    const auto& [s_prev, prev] = *std::prev(next_iter);
+    if (next_iter == lane.s_to_height_offset.end())
+        return {prev.inner, prev.outer};
+
+    const auto& [s_next, next] = *next_iter;
+    const double p = (s - s_prev) / (s_next - s_prev);
+    return {prev.inner + p * (next.inner - prev.inner), prev.outer + p * (next.outer - prev.outer)};
+}
+
 inline bool parse_bool(std::string_view s)
 {
     return s == "1" || s == "true" || s == "yes";

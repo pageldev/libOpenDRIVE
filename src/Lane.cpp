@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <fmt/format.h>
 #include <initializer_list>
-#include <iterator>
 #include <set>
 #include <utility>
 
@@ -95,7 +94,7 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     // "The surface of a lane may be offset from the plane defined by the reference line and the corresponding elevation and crossfall entries"
     if (!this->s_to_height_offset.empty())
     {
-        const auto [h_inner, h_outer] = this->get_height_offset(s_road_clamped);
+        const auto [h_inner, h_outer] = get_height_offset(*this, s_road_clamped);
         const std::optional<double> t_outer_brdr = this->outer_border.evaluate(s_road_clamped);
         require_or_throw(t_outer_brdr.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s_road_clamped);
         const double t_outer_brdr_value = t_outer_brdr.value_or(0.0);
@@ -117,21 +116,6 @@ Vec3D Lane::get_centerline_point(double s, double h_offset, bool allow_extrapola
     require_or_throw(t_outer.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s);
 
     return this->get_surface_pt(s, 0.5 * (t_inner.value_or(0.0) + t_outer.value_or(0.0)), h_offset, allow_extrapolate);
-}
-
-Vec2D Lane::get_height_offset(double s) const
-{
-    const auto next_iter = this->s_to_height_offset.upper_bound(s); // first element > s
-    if (next_iter == this->s_to_height_offset.begin())              // no records or s before first <height> record
-        return {0.0, 0.0};
-
-    const auto& [s_prev, prev] = *std::prev(next_iter);
-    if (next_iter == this->s_to_height_offset.end())
-        return {prev.inner, prev.outer};
-
-    const auto& [s_next, next] = *next_iter;
-    const double p = (s - s_prev) / (s_next - s_prev);
-    return {prev.inner + p * (next.inner - prev.inner), prev.outer + p * (next.outer - prev.outer)};
 }
 
 bool Lane::follows_road_direction() const
