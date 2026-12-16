@@ -81,13 +81,14 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     const double t_inner_brdr = t_inner_brdr_opt.value_or(0.0);
     double       h = 0;
 
-    // OpenDRIVE® Format Specification, Rev. 1.4, 5.3.7.2.1.1 Lane Record:
-    // "keep lane on level, .i.e. do not apply superelevation or crossfall"
+    // OpenDRIVE v1.8.1, 11.6.4 Excluding lanes from lateral profile:
+    // "The elevation of the lane stays on the same height as the outer border of the inner connecting lane."
     if (this->level.value_or(false))
     {
-        // compensate superelevation to level lane
+        // cancel superelevation from the closest non-level lane outward, so adjacent level lanes line up
         const double theta = road.superelevation.evaluate(s_road_clamped).value_or(0.0);
-        h = -std::tan(theta) * (t - t_inner_brdr);
+        const double t_base = get_inner_non_level_lane(*this).outer_border.evaluate(s_road_clamped).value_or(0.0);
+        h = -std::tan(theta) * (t - t_base);
     }
 
     // OpenDRIVE® Format Specification, Rev. 1.4, 5.3.7.2.1.1.9 Lane Height Record:

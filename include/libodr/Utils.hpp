@@ -1,4 +1,6 @@
 #pragma once
+#include "libodr/Lane.h"
+#include "libodr/LaneSection.h"
 #include "libodr/Math.hpp"
 #include "libodr/Road.h"
 #include "libodr/RoadObject.h"
@@ -131,6 +133,16 @@ inline int next_towards_zero(int value)
     else if (value < 0)
         return value + 1;
     return 0;
+}
+
+inline const Lane& get_inner_non_level_lane(const Lane& lane)
+{
+    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(lane);
+
+    int inner_lane_id = next_towards_zero(lane.id);
+    while (inner_lane_id != 0 && lane_section.id_to_lane.at(inner_lane_id).level.value_or(false))
+        inner_lane_id = next_towards_zero(inner_lane_id);
+    return lane_section.id_to_lane.at(inner_lane_id);
 }
 
 inline bool parse_bool(std::string_view s)

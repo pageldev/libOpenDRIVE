@@ -40,6 +40,8 @@ struct IntervalBounds
     CubicBounds inner_height_offset;
     CubicBounds outer_height_offset;
     CubicBounds height_offset_delta; // outer - inner
+    CubicBounds inner_level_offset;  // t-offset of lane border from the closest non-level lane
+    CubicBounds outer_level_offset;
 
     double ref_line_d1 = 0;
     double ref_line_d2 = 0;
@@ -125,6 +127,19 @@ IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, cons
     interval.inner_height_offset = linear_bounds(inner_start, inner_end, s_end - s_start);
     interval.outer_height_offset = linear_bounds(outer_start, outer_end, s_end - s_start);
     interval.height_offset_delta = linear_bounds(outer_start - inner_start, outer_end - inner_end, s_end - s_start);
+
+    if (lane.level.value_or(false))
+    {
+        const CubicPoly base_poly = get_inner_non_level_lane(lane).outer_border.get_poly(s_mid).value_or(CubicPoly{});
+
+        CubicPoly inner_level_poly = inner_poly.value_or(CubicPoly{});
+        inner_level_poly.subtract(base_poly);
+        interval.inner_level_offset = inner_level_poly.bounds(s_start, s_end);
+
+        CubicPoly outer_level_poly = outer_poly.value_or(CubicPoly{});
+        outer_level_poly.subtract(base_poly);
+        interval.outer_level_offset = outer_level_poly.bounds(s_start, s_end);
+    }
 
     return interval;
 }
@@ -478,10 +493,10 @@ void LaneSampler::refine_border_interval(std::set<double>& samples, double s_sta
     DerivativeBounds height;
     if (lane.level.value_or(false))
     {
-        CubicBounds inner_offset = interval.width;
-        inner_offset.min += t_offset;
-        inner_offset.max += t_offset;
-        height = product(tan_bounds(interval.theta), magnitudes(inner_offset));
+        CubicBounds level_offset = interval.outer_level_offset;
+        level_offset.min += t_offset;
+        level_offset.max += t_offset;
+        height = product(tan_bounds(interval.theta), magnitudes(level_offset));
     }
 
     // Lane heights are linearly interpolated between the inner and outer lane
@@ -517,8 +532,8 @@ void LaneSampler::refine_interval(
     {
         const CubicBounds& edge = outer ? interval.outer : interval.inner;
         DerivativeBounds   height;
-        if (is_level && outer)
-            height = product(tan_bounds(interval.theta), magnitudes(interval.width));
+        if (is_level)
+            height = product(tan_bounds(interval.theta), magnitudes(outer ? interval.outer_level_offset : interval.inner_level_offset));
         height = sum(height, magnitudes(outer ? interval.outer_height_offset : interval.inner_height_offset));
         return curve_error(interval, edge, height);
     };
