@@ -73,12 +73,7 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
                      s);
     const double s_road_clamped = std::min(std::max(s, 0.0), road.length);
 
-    const Lane& inner_lane = lane_section.id_to_lane.at(next_towards_zero(this->id));
-
-    const std::optional<double> t_inner_brdr_opt = inner_lane.outer_border.evaluate(s_road_clamped);
-    require_or_throw(t_inner_brdr_opt.has_value() || inner_lane.id == 0, "lane {} has no outer border at s {}", inner_lane.id, s_road_clamped);
-    const double t_inner_brdr = t_inner_brdr_opt.value_or(0.0);
-    double       h = 0;
+    double h = 0;
 
     // OpenDRIVE v1.8.1, 11.6.4 Excluding lanes from lateral profile:
     // "The elevation of the lane stays on the same height as the outer border of the inner connecting lane."
@@ -86,7 +81,7 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     {
         // cancel superelevation from the closest non-level lane outward, so adjacent level lanes line up
         const double theta = road.superelevation.evaluate(s_road_clamped).value_or(0.0);
-        const double t_base = get_inner_non_level_lane(*this).outer_border.evaluate(s_road_clamped).value_or(0.0);
+        const double t_base = get_inner_non_level_lane(*this).get_border_t(s_road_clamped, true);
         h = -std::tan(theta) * (t - t_base);
     }
 
@@ -95,27 +90,48 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     if (!this->s_to_height_offset.empty())
     {
         const auto [h_inner, h_outer] = get_height_offset(*this, s_road_clamped);
-        const std::optional<double> t_outer_brdr = this->outer_border.evaluate(s_road_clamped);
-        require_or_throw(t_outer_brdr.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s_road_clamped);
-        const double t_outer_brdr_value = t_outer_brdr.value_or(0.0);
-        const double t_norm = (t_outer_brdr_value != t_inner_brdr) ? (t - t_inner_brdr) / (t_outer_brdr_value - t_inner_brdr) : 0.0;
+        const double t_inner = this->get_border_t(s_road_clamped, false);
+        const double t_outer = this->get_border_t(s_road_clamped, true);
+        // default to the inner height for zero-width lanes, where t is the same for both borders
+        const double t_norm = (t_outer != t_inner) ? (t - t_inner) / (t_outer - t_inner) : 0.0;
         h += std::clamp(t_norm, 0.0, 1.0) * (h_outer - h_inner) + h_inner;
     }
 
     return road.get_xyz(s, t, h + h_offset, nullptr, nullptr, nullptr, allow_extrapolate);
 }
 
-Vec3D Lane::get_centerline_point(double s, double h_offset, bool allow_extrapolate) const
+Vec3D Lane::get_border_pt(double s, bool outer) const
 {
     const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const Lane&        inner_lane = lane_section.id_to_lane.at(next_towards_zero(this->id));
+    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const double       t = this->get_border_t(s, outer);
 
-    const std::optional<double> t_inner = inner_lane.outer_border.evaluate(s);
-    const std::optional<double> t_outer = this->outer_border.evaluate(s);
-    require_or_throw(t_inner.has_value() || inner_lane.id == 0, "lane {} has no outer border at s {}", inner_lane.id, s);
-    require_or_throw(t_outer.has_value() || this->id == 0, "lane {} has no outer border at s {}", this->id, s);
+    const auto [h_inner, h_outer] = get_height_offset(*this, s);
+    double h = outer ? h_outer : h_inner;
+    if (this->level.value_or(false))
+    {
+        // cancel superelevation from the closest non-level lane outward, so adjacent level lanes line up
+        const double theta = road.superelevation.evaluate(s).value_or(0.0);
+        const double t_base = get_inner_non_level_lane(*this).get_border_t(s, true);
+        h -= std::tan(theta) * (t - t_base);
+    }
 
-    return this->get_surface_pt(s, 0.5 * (t_inner.value_or(0.0) + t_outer.value_or(0.0)), h_offset, allow_extrapolate);
+    return road.get_xyz(s, t, h);
+}
+
+Vec3D Lane::get_centerline_point(double s) const
+{
+    return mut(0.5, add(this->get_border_pt(s, false), this->get_border_pt(s, true)));
+}
+
+double Lane::get_border_t(double s, bool outer) const
+{
+    const Lane& border_lane = outer ? *this : get_parent_or_throw<LaneSection>(*this)->id_to_lane.at(next_towards_zero(this->id));
+
+    // use t = 0 for lane 0 if the road has no lane offset
+    const std::optional<double> t = border_lane.outer_border.evaluate(s);
+    require_or_throw(t.has_value() || border_lane.id == 0, "lane {} has no outer border at s {}", border_lane.id, s);
+    return t.value_or(0.0);
 }
 
 bool Lane::follows_road_direction() const
@@ -129,18 +145,15 @@ bool Lane::follows_road_direction() const
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
 {
     const LaneSection&     lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const LaneSampler      lane_sampler(*this);
-    const std::set<double> samples = lane_sampler.get_mesh_s_samples(lane_section.s, lane_section.get_end(), eps);
+    const std::set<double> samples = LaneSampler(*this).get_mesh_s_samples(lane_section.s, lane_section.get_end(), eps);
 
     Mesh3D mesh;
     for (const double s : samples)
     {
-        for (const Lane* edge_lane : {this, &lane_sampler.inner_lane})
+        for (const bool outer : {true, false})
         {
-            const std::optional<double> t = edge_lane->outer_border.evaluate(s);
-            require_or_throw(t.has_value() || edge_lane->id == 0, "lane {} has no outer border at s {}", edge_lane->id, s);
-            mesh.vertices.push_back(this->get_surface_pt(s, t.value_or(0.0)));
-            mesh.st_coordinates.push_back({s, t.value_or(0.0)});
+            mesh.vertices.push_back(this->get_border_pt(s, outer));
+            mesh.st_coordinates.push_back({s, this->get_border_t(s, outer)});
         }
     }
 

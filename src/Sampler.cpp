@@ -406,9 +406,7 @@ LaneSampler::LaneSampler(const Lane& lane) :
 
 EdgePoints LaneSampler::edge_points(double s) const
 {
-    const double outer_t = lane.outer_border.evaluate(s).value_or(0.0);
-    const double inner_t = inner_lane.outer_border.evaluate(s).value_or(0.0);
-    return {lane.get_surface_pt(s, inner_t), lane.get_surface_pt(s, outer_t)};
+    return {lane.get_border_pt(s, false), lane.get_border_pt(s, true)};
 }
 
 std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end, double t_offset, double eps, bool allow_extrapolate) const

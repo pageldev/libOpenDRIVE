@@ -87,9 +87,7 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
         const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps);
         for (const double s : s_samples)
         {
-            const std::optional<double> t_lane_outer_border = lane.outer_border.evaluate(s);
-            require_or_throw(t_lane_outer_border.has_value() || lane.id == 0, "lane {} has no outer border at s {}", lane.id, s);
-            const double t_edge_a = t_lane_outer_border.value_or(0.0) + width * 0.5 + t_offs;
+            const double t_edge_a = lane.get_border_t(s, true) + width * 0.5 + t_offs;
             out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, h_offset, !enforce_road_bounds));
             out_mesh.st_coordinates.push_back({s, t_edge_a});
 

@@ -1,9 +1,7 @@
 #include "libodr/LaneSection.h"
-#include "libodr/Geometries/CubicSpline.h"
 #include "libodr/Road.h"
 #include "libodr/Utils.hpp"
 
-#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -32,16 +30,13 @@ double LaneSection::get_length() const
 
 int LaneSection::get_lane_id(double s, double t, bool prefer_inner_at_boundary) const
 {
-    // use t = 0 for lane 0 if the road has no lane offset
-    if (this->id_to_lane.at(0).outer_border.evaluate(s).value_or(0.0) == t)
+    if (this->id_to_lane.at(0).get_border_t(s, true) == t)
         return 0;
 
     int prev_lane_id = this->id_to_lane.begin()->first;
     for (const auto& [lane_id, lane] : this->id_to_lane)
     {
-        const std::optional<double> t_outer_brdr = lane.outer_border.evaluate(s);
-        require_or_throw(t_outer_brdr.has_value() || lane_id == 0, "lane {} has no outer border at s {}", lane_id, s);
-        const double t_border = t_outer_brdr.value_or(0.0);
+        const double t_border = lane.get_border_t(s, true);
 
         if (lane_id <= 0)
         {
