@@ -1,4 +1,5 @@
 #pragma once
+#include "libodr/Geometries/CubicSpline.h"
 #include "libodr/Math.hpp"
 
 #include <cstddef>
@@ -8,7 +9,6 @@ namespace odr
 {
 
 class Road;
-struct CubicBounds;
 struct Lane;
 struct LaneSection;
 struct RefLine;
@@ -28,12 +28,40 @@ struct GeometryBounds
     double position_d1 = 1;
     double position_d2 = 0;
     double speed_lower = 1; // parameter-relative speed; 1 for arc-length geometries (line/arc/spiral)
-    double tangent_d1 = 0;  // change in direction and paramter-speed; equals |pos''(s)| for arc-length geometries
+    double tangent_d1 = 0;  // change in direction and parameter-speed; equals |pos''(s)| for arc-length geometries
     double tangent_d2 = 0;
     double lateral_d1 = 0; // change in lateral direction; equals |pos''(s)| for arc-length geometries
     double lateral_d2 = 0;
     double arclength_error = 0;     // error arc-length lookup p to linear p in meter; always 0 for arc-length geometries
     double frame_mapping_error = 0; // always 0 for arc-length geometries
+};
+
+struct IntervalBounds
+{
+    // Precondition: no breakpoints inside the interval
+    IntervalBounds(const RefLine& ref_line, double s_start, double s_end);
+    IntervalBounds(const Road& road, double s_start, double s_end);
+
+    DerivativeBounds linear_bounds(double start, double end) const;
+    double           curve_error(const DerivativeBounds& offset = {}) const;
+    double           lane_error(const Lane& lane, double t_offset, const Lane* inner_lane = nullptr) const;
+
+    const double s_start;
+    const double s_end;
+    const double s_mid;
+    const double length;
+
+private:
+    CubicBounds      profile_bounds(const CubicProfile& profile) const;
+    CubicPoly        get_border_poly(const Lane& lane) const;
+    DerivativeBounds lateral_bounds(const CubicPoly& border, double t_offset) const;
+
+    GeometryBounds   geometry;
+    CubicBounds      elevation;
+    CubicBounds      theta;
+    double           ref_line_d1;
+    double           ref_line_d2;
+    DerivativeBounds frame{1, 0, 0};
 };
 
 struct EdgePoints
@@ -61,9 +89,6 @@ struct RefLineSampler
     std::set<double> get_polyline_s_samples(double s_start, double s_end, double eps) const;
 
     const RefLine& ref_line;
-
-private:
-    void refine_interval(std::set<double>& samples, double s_start, double s_end, double eps) const;
 };
 
 struct RoadSampler
@@ -73,9 +98,6 @@ struct RoadSampler
     std::set<double> get_polyline_s_samples(double s_start, double t_start, double s_end, double t_end, double eps) const;
 
     const Road& road;
-
-private:
-    void refine_interval(std::set<double>& samples, double s_start, double t_start, double s_end, double t_end, double eps) const;
 };
 
 struct LaneSampler
@@ -93,8 +115,13 @@ struct LaneSampler
     const Lane&        inner_lane;
 
 private:
-    void refine_interval(std::set<double>& samples, double s_start, double s_end, const EdgePoints& start, const EdgePoints& end, double eps) const;
-    void refine_border_interval(std::set<double>& samples, double s_start, double s_end, double t_offset, double eps) const;
+    std::set<double> get_mandatory_s_samples(double s_start, double s_end, double eps, const char* name) const;
+    void             refine_mesh(std::set<double>&          samples,
+                                 std::set<double>::iterator start_iter,
+                                 std::set<double>::iterator end_iter,
+                                 const EdgePoints&          start,
+                                 const EdgePoints&          end,
+                                 double                     eps) const;
 };
 
 } // namespace odr

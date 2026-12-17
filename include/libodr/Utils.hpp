@@ -59,13 +59,10 @@ std::set<K> get_map_keys(const std::map<K, V>& input_map)
 }
 
 template<class Map>
-void insert_map_keys_if_in_range(std::set<double>& target_set, const Map& input_map, double a, double b)
+void insert_map_keys_if_in_range(std::set<double>& target_set, const Map& input_map, double lower, double upper)
 {
-    for (const auto& [s, _] : input_map)
-    {
-        if (s > a && s < b)
-            target_set.insert(s);
-    }
+    for (auto iter = input_map.upper_bound(lower); iter != input_map.end() && iter->first < upper; ++iter)
+        target_set.insert(iter->first);
 }
 
 template<template<typename...> class Map, typename K, typename V>
@@ -76,6 +73,29 @@ V try_get_val(const Map<K, V>& m, const K& key, const V& default_val)
         return default_val;
     else
         return iter->second;
+}
+
+template<typename Error>
+void refine_samples(std::set<double>& samples, double eps, const char* name, const Error& error)
+{
+    if (samples.size() < 2)
+        return;
+
+    auto start_iter = samples.begin();
+    auto end_iter = std::next(start_iter);
+    while (end_iter != samples.end())
+    {
+        if (error(*start_iter, *end_iter) < eps)
+        {
+            start_iter = end_iter;
+            ++end_iter;
+            continue;
+        }
+
+        const double mid = 0.5 * (*start_iter + *end_iter);
+        require_or_throw(mid > *start_iter && mid < *end_iter, "eps {} is too small to represent {}", eps, name);
+        end_iter = samples.insert(end_iter, mid); // refine the left half first
+    }
 }
 
 template<typename T, std::size_t Dim, typename std::enable_if_t<std::is_arithmetic<T>::value>* = nullptr>
