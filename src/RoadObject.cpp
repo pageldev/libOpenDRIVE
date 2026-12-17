@@ -40,7 +40,7 @@ RoadObjectRepeat::RoadObjectRepeat(double                s,
     width_start(width_start),
     width_end(width_end)
 {
-    require_or_throw(s >= 0, "s must be greater than or equal to 0 (got {})", s);
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
     require_or_throw(length >= 0, "length must be greater than or equal to 0 (got {})", length);
     require_or_throw(distance >= 0, "distance must be greater than or equal to 0 (got {})", distance);
     require_or_throw(!t_start || !std::isnan(*t_start), "tStart must not be NaN");
@@ -58,7 +58,7 @@ RoadObjectCorner::RoadObjectCorner(Vec3D pt, double height, Type type, std::opti
                      fmt::join(pt, ", "));
     require_or_throw(!std::isnan(height), "height must not be NaN"); // OpenDRIVE 1.4-1.6 allows negative height
     if (type == Type::Road)
-        require_or_throw(pt[0] >= 0, "s must be greater than or equal to 0 (got {})", pt[0]);
+        require_or_throw(std::isfinite(pt[0]), "s must be finite (got {})", pt[0]);
 }
 
 RoadObjectOutline::RoadObjectOutline(std::optional<int>        id,
@@ -106,7 +106,7 @@ RoadObject::RoadObject(const std::string&         id,
     orientation(orientation),
     is_dynamic(is_dynamic)
 {
-    require_or_throw(!s || s >= 0, "s must be greater than or equal to 0");
+    require_or_throw(!s || std::isfinite(*s), "s must be finite");
     require_or_throw(!t || !std::isnan(*t), "t must not be NaN");
     require_or_throw(!z_offset || !std::isnan(*z_offset), "zOffset must not be NaN");
     require_or_throw(!length || length > 0, "length must be greater than 0");

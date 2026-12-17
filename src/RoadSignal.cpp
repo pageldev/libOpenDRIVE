@@ -47,7 +47,7 @@ RoadSignal::RoadSignal(const std::string&         id,
     text(text),
     country(country)
 {
-    require_or_throw(s >= 0, "s must be greater than or equal to 0 (got {})", s);
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
     require_or_throw(!std::isnan(t), "t must not be NaN");
     require_or_throw(!std::isnan(z_offset), "zOffset must not be NaN");
     require_or_throw(!height || height >= 0, "height must be greater than or equal to 0");
