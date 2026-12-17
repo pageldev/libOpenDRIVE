@@ -124,19 +124,19 @@ T CubicBezier<T, Dim>::get_t(T arclen) const
     if (arclen_t_iter != this->arclen_t.begin())
         arclen_t_iter--;
 
-    const T arcl_lower_bound = arclen_t_iter->first;
+    const T arclen_lower_bound = arclen_t_iter->first;
     const T t_lower_bound = arclen_t_iter->second;
-    if (arclen_adj == arcl_lower_bound)
+    if (arclen_adj == arclen_lower_bound)
         return t_lower_bound;
 
     if (arclen_t_next_iter == arclen_t_iter || arclen_t_next_iter == this->arclen_t.end())
         arclen_t_next_iter = std::next(arclen_t_iter);
-    const T arcl_upper_bound = arclen_t_next_iter->first;
+    const T arclen_upper_bound = arclen_t_next_iter->first;
     const T t_upper_bound = arclen_t_next_iter->second;
-    const T seg_arc_len = arcl_upper_bound - arcl_lower_bound;
+    const T seg_arclen = arclen_upper_bound - arclen_lower_bound;
     const T seg_t_len = t_upper_bound - t_lower_bound;
 
-    return t_lower_bound + ((arclen_adj - arcl_lower_bound) / seg_arc_len) * seg_t_len;
+    return t_lower_bound + ((arclen_adj - arclen_lower_bound) / seg_arclen) * seg_t_len;
 }
 
 template<typename T, std::size_t Dim>
@@ -196,30 +196,30 @@ std::set<T> CubicBezier<T, Dim>::get_polyline_t_samples(T eps) const
         seg_intervals.push_back({seg_intervals.back().at(1), T(1)});
 
     std::vector<T> t_vals{0};
-    for (const std::array<T, 2>& seg_intrvl : seg_intervals)
+    for (const std::array<T, 2>& seg_interval : seg_intervals)
     {
         // get sub-cubic bezier for interval
-        const double t0 = seg_intrvl.at(0);
-        const double t1 = seg_intrvl.at(1);
+        const double t0 = seg_interval.at(0);
+        const double t1 = seg_interval.at(1);
 
-        const std::array<Vec<T, Dim>, 4> c_pts_sub = this->get_subcurve(t0, t1);
+        const std::array<Vec<T, Dim>, 4> ctrl_pts_sub = this->get_subcurve(t0, t1);
 
         // approximate sub-cubic bezier by two quadratic ones
         Vec<T, Dim> pB_quad_0;
         for (std::size_t dim = 0; dim < Dim; dim++)
-            pB_quad_0[dim] = (1.0 - 0.75) * c_pts_sub[0][dim] + 0.75 * c_pts_sub[1][dim];
+            pB_quad_0[dim] = (1.0 - 0.75) * ctrl_pts_sub[0][dim] + 0.75 * ctrl_pts_sub[1][dim];
         Vec<T, Dim> pB_quad_1;
         for (std::size_t dim = 0; dim < Dim; dim++)
-            pB_quad_1[dim] = (1.0 - 0.75) * c_pts_sub[3][dim] + 0.75 * c_pts_sub[2][dim];
+            pB_quad_1[dim] = (1.0 - 0.75) * ctrl_pts_sub[3][dim] + 0.75 * ctrl_pts_sub[2][dim];
         Vec<T, Dim> pM_quad;
         for (std::size_t dim = 0; dim < Dim; dim++)
             pM_quad[dim] = (1.0 - 0.5) * pB_quad_0[dim] + 0.5 * pB_quad_1[dim];
 
         // linear approximate the two quadratic bezier
-        for (const double p_sub : approximate_linear_quad_bezier<T, Dim>({c_pts_sub[0], pB_quad_0, pM_quad}, 0.5 * eps))
+        for (const double p_sub : approximate_linear_quad_bezier<T, Dim>({ctrl_pts_sub[0], pB_quad_0, pM_quad}, 0.5 * eps))
             t_vals.push_back(t0 + p_sub * (t1 - t0) * 0.5);
         t_vals.pop_back();
-        for (const double p_sub : approximate_linear_quad_bezier<T, Dim>({pM_quad, pB_quad_1, c_pts_sub[3]}, 0.5 * eps))
+        for (const double p_sub : approximate_linear_quad_bezier<T, Dim>({pM_quad, pB_quad_1, ctrl_pts_sub[3]}, 0.5 * eps))
             t_vals.push_back(t0 + (t1 - t0) * 0.5 + p_sub * (t1 - t0) * 0.5);
         t_vals.pop_back();
     }

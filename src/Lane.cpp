@@ -106,7 +106,7 @@ Vec3D Lane::get_border_pt(double s, bool outer) const
     return road.get_xyz(s, t, h);
 }
 
-Vec3D Lane::get_centerline_point(double s) const
+Vec3D Lane::get_centerline_pt(double s) const
 {
     return mut(0.5, add(this->get_border_pt(s, false), this->get_border_pt(s, true)));
 }

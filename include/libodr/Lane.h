@@ -155,7 +155,7 @@ struct Lane : public OdrNode
 
     Vec3D get_surface_pt(double s, double t, double h_offset = 0, bool allow_extrapolate = true) const;
     Vec3D get_border_pt(double s, bool outer) const; // unambiguous for lanes with zero-width
-    Vec3D get_centerline_point(double s) const;
+    Vec3D get_centerline_pt(double s) const;
 
     double get_border_t(double s, bool outer) const;
 
