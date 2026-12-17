@@ -73,17 +73,9 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
                      s);
     const double s_road_clamped = std::min(std::max(s, 0.0), road.length);
 
-    double h = 0;
-
     // OpenDRIVE v1.8.1, 11.6.4 Excluding lanes from lateral profile:
     // "The elevation of the lane stays on the same height as the outer border of the inner connecting lane."
-    if (this->level.value_or(false))
-    {
-        // cancel superelevation from the closest non-level lane outward, so adjacent level lanes line up
-        const double theta = road.superelevation.evaluate(s_road_clamped).value_or(0.0);
-        const double t_base = get_inner_non_level_lane(*this).get_border_t(s_road_clamped, true);
-        h = -std::tan(theta) * (t - t_base);
-    }
+    double h = this->level.value_or(false) ? get_superelevation_compensation(road, *this, s_road_clamped, t) : 0;
 
     // OpenDRIVE® Format Specification, Rev. 1.4, 5.3.7.2.1.1.9 Lane Height Record:
     // "The surface of a lane may be offset from the plane defined by the reference line and the corresponding elevation and crossfall entries"
@@ -92,8 +84,8 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
         const auto [h_inner, h_outer] = get_height_offset(*this, s_road_clamped);
         const double t_inner = this->get_border_t(s_road_clamped, false);
         const double t_outer = this->get_border_t(s_road_clamped, true);
-        // default to the inner height for zero-width lanes, where t is the same for both borders
-        const double t_norm = (t_outer != t_inner) ? (t - t_inner) / (t_outer - t_inner) : 0.0;
+        // default to the outer height for zero-width lanes, where t is the same for both borders
+        const double t_norm = (t_outer != t_inner) ? (t - t_inner) / (t_outer - t_inner) : 1.0;
         h += std::clamp(t_norm, 0.0, 1.0) * (h_outer - h_inner) + h_inner;
     }
 
@@ -109,12 +101,7 @@ Vec3D Lane::get_border_pt(double s, bool outer) const
     const auto [h_inner, h_outer] = get_height_offset(*this, s);
     double h = outer ? h_outer : h_inner;
     if (this->level.value_or(false))
-    {
-        // cancel superelevation from the closest non-level lane outward, so adjacent level lanes line up
-        const double theta = road.superelevation.evaluate(s).value_or(0.0);
-        const double t_base = get_inner_non_level_lane(*this).get_border_t(s, true);
-        h -= std::tan(theta) * (t - t_base);
-    }
+        h += get_superelevation_compensation(road, *this, s, t);
 
     return road.get_xyz(s, t, h);
 }

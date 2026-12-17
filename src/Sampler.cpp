@@ -35,12 +35,10 @@ struct IntervalBounds
 {
     CubicBounds outer;
     CubicBounds inner;
-    CubicBounds width;
     CubicBounds theta;
     CubicBounds inner_height_offset;
     CubicBounds outer_height_offset;
-    CubicBounds height_offset_delta; // outer - inner
-    CubicBounds inner_level_offset;  // t-offset of lane border from the closest non-level lane
+    CubicBounds inner_level_offset; // t-offset of lane border from the closest non-level lane
     CubicBounds outer_level_offset;
 
     double ref_line_d1 = 0;
@@ -113,20 +111,14 @@ IntervalBounds get_lane_interval_bounds(const Road& road, const Lane& lane, cons
     const std::optional<CubicPoly> outer_poly = lane.outer_border.get_poly(s_mid);
     const std::optional<CubicPoly> inner_poly = inner_lane.outer_border.get_poly(s_mid);
 
-    CubicPoly width_poly = outer_poly.value_or(CubicPoly{});
-    if (inner_poly)
-        width_poly.subtract(*inner_poly);
-
     IntervalBounds interval = get_road_interval_bounds(road, s_start, s_end);
     interval.outer = outer_poly ? outer_poly->bounds(s_start, s_end) : CubicBounds{};
     interval.inner = inner_poly ? inner_poly->bounds(s_start, s_end) : CubicBounds{};
-    interval.width = width_poly.bounds(s_start, s_end);
 
     const auto [inner_start, outer_start] = get_height_offset(lane, s_start);
     const auto [inner_end, outer_end] = get_height_offset(lane, s_end);
     interval.inner_height_offset = linear_bounds(inner_start, inner_end, s_end - s_start);
     interval.outer_height_offset = linear_bounds(outer_start, outer_end, s_end - s_start);
-    interval.height_offset_delta = linear_bounds(outer_start - inner_start, outer_end - inner_end, s_end - s_start);
 
     if (lane.level.value_or(false))
     {
@@ -172,14 +164,6 @@ DerivativeBounds tan_bounds(const CubicBounds& angle)
     const double value = std::max(std::abs(std::tan(angle.min)), std::abs(std::tan(angle.max)));
     const double sec_squared = 1 + value * value;
     return {value, sec_squared * angle.d1, sec_squared * angle.d2 + 2 * sec_squared * value * angle.d1 * angle.d1};
-}
-
-DerivativeBounds reciprocal_bounds(const CubicBounds& x)
-{
-    if (x.min <= 0 && x.max >= 0)
-        return {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
-    const double value = 1 / std::min(std::abs(x.min), std::abs(x.max));
-    return {value, value * value * x.d1, value * value * (x.d2 + 2 * value * x.d1 * x.d1)};
 }
 
 DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rhs)
@@ -488,25 +472,13 @@ void LaneSampler::refine_border_interval(std::set<double>& samples, double s_sta
     border_line.min += t_offset;
     border_line.max += t_offset;
 
-    DerivativeBounds height;
+    DerivativeBounds height = magnitudes(interval.outer_height_offset);
     if (lane.level.value_or(false))
     {
         CubicBounds level_offset = interval.outer_level_offset;
         level_offset.min += t_offset;
         level_offset.max += t_offset;
-        height = product(tan_bounds(interval.theta), magnitudes(level_offset));
-    }
-
-    // Lane heights are linearly interpolated between the inner and outer lane
-    // borders. At outer_border + t_offset this is
-    // outer_height + t_offset * (outer_height - inner_height) / lane_width.
-    // get_surface_pt uses the inner height for a zero-width lane.
-    const bool is_zero_width = interval.width.min == 0 && interval.width.max == 0;
-    height = sum(height, magnitudes(is_zero_width ? interval.inner_height_offset : interval.outer_height_offset));
-    if (!is_zero_width && t_offset != 0 && max_abs(interval.height_offset_delta) != 0)
-    {
-        const DerivativeBounds t_offset_by_width = product({std::abs(t_offset)}, reciprocal_bounds(interval.width));
-        height = sum(height, product(magnitudes(interval.height_offset_delta), t_offset_by_width));
+        height = sum(height, product(tan_bounds(interval.theta), magnitudes(level_offset)));
     }
 
     const double error = curve_error(interval, border_line, height);

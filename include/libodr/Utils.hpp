@@ -145,6 +145,13 @@ inline const Lane& get_inner_non_level_lane(const Lane& lane)
     return lane_section.id_to_lane.at(inner_lane_id);
 }
 
+inline double get_superelevation_compensation(const Road& road, const Lane& lane, double s, double t)
+{
+    const double theta = road.superelevation.evaluate(s).value_or(0.0);
+    const double t_base = get_inner_non_level_lane(lane).get_border_t(s, true);
+    return -std::tan(theta) * (t - t_base);
+}
+
 // {inner, outer}, linearly interpolated between <height> records, starting at zero
 inline Vec2D get_height_offset(const Lane& lane, double s)
 {

@@ -1,6 +1,7 @@
 #include "libodr/RoadMark.h"
 #include "libodr/Lane.h"
 #include "libodr/LaneSection.h"
+#include "libodr/Road.h"
 #include "libodr/Sampler.h"
 #include "libodr/Utils.hpp"
 
@@ -8,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <set>
 
@@ -67,6 +69,7 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
 {
     const Lane&        lane = *get_parent_or_throw<Lane>(*this);
     const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(lane);
+    const Road&        road = *get_parent_or_throw<Road>(lane_section);
     const double       s_start = lane_section.s + this->s_offset;
 
     // OpenDRIVE Format Specification, Rev. 1.8.1, 11.8 Road markings:
@@ -84,16 +87,18 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
     {
         const double           s_end_single_mark = is_zero(space) ? s_end : std::min(s_end, s_single_mark + length);
         const std::size_t      idx_start = out_mesh.vertices.size();
-        const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps);
+        const std::set<double> s_samples =
+            LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps, !enforce_road_bounds);
         for (const double s : s_samples)
         {
-            const double t_edge_a = lane.get_border_t(s, true) + width * 0.5 + t_offs;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_a, h_offset, !enforce_road_bounds));
-            out_mesh.st_coordinates.push_back({s, t_edge_a});
-
-            const double t_edge_b = t_edge_a - width;
-            out_mesh.vertices.push_back(lane.get_surface_pt(s, t_edge_b, h_offset, !enforce_road_bounds));
-            out_mesh.st_coordinates.push_back({s, t_edge_b});
+            const double t_center = lane.get_border_t(s, true) + t_offs;
+            const double h = get_height_offset(lane, s)[1] + h_offset; // take lane height at outer border
+            for (const double t : {t_center + 0.5 * width, t_center - 0.5 * width})
+            {
+                const double h_edge = lane.level.value_or(false) ? h + get_superelevation_compensation(road, lane, s, t) : h;
+                out_mesh.vertices.push_back(road.get_xyz(s, t, h_edge, nullptr, nullptr, nullptr, !enforce_road_bounds));
+                out_mesh.st_coordinates.push_back({s, t});
+            }
         }
 
         for (std::size_t idx = idx_start + 3; idx < out_mesh.vertices.size(); idx += 2)
