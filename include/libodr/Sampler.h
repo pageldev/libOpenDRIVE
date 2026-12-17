@@ -84,8 +84,8 @@ struct LaneSampler
 
     EdgePoints edge_points(double s) const;
 
-    std::set<double> get_mesh_s_samples(double s_start, double s_end, double eps, bool allow_extrapolate = true) const;
-    std::set<double> get_border_s_samples(double s_start, double s_end, double t_offset, double eps, bool allow_extrapolate = true) const;
+    std::set<double> get_mesh_s_samples(double s_start, double s_end, double eps) const;
+    std::set<double> get_border_s_samples(double s_start, double s_end, double t_offset, double eps) const;
 
     const Lane&        lane;
     const LaneSection& lane_section;

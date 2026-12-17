@@ -393,31 +393,22 @@ EdgePoints LaneSampler::edge_points(double s) const
     return {lane.get_border_pt(s, false), lane.get_border_pt(s, true)};
 }
 
-std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end, double t_offset, double eps, bool allow_extrapolate) const
+std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end, double t_offset, double eps) const
 {
     require_or_throw(std::isfinite(eps) && eps > 0, "eps must be finite and greater than 0 (got {})", eps);
     require_or_throw(std::isfinite(t_offset), "t offset must be finite (got {})", t_offset);
     require_or_throw(std::isfinite(s_start) && std::isfinite(s_end) && s_start < s_end, "invalid lane border range [{}, {}]", s_start, s_end);
 
     const double lane_section_end = lane_section.get_end();
-    require_or_throw(allow_extrapolate || (s_start >= lane_section.s && s_end <= lane_section_end),
+    require_or_throw(s_start >= lane_section.s && s_end <= lane_section_end,
                      "lane border range [{}, {}] must be within lane section range [{}, {}]",
                      s_start,
                      s_end,
                      lane_section.s,
                      lane_section_end);
 
-    // only refine for s-range of lane section, linear extrapolate past ends
-    const double refinement_start = std::max(s_start, lane_section.s);
-    const double refinement_end = std::min(s_end, lane_section_end);
-
-    std::set<double> samples{s_start, s_end};
-    if (refinement_start >= refinement_end)
-        return samples;
-
-    const std::set<double>    mandatory_sample_set = get_lane_mandatory_s_samples(road, lane, inner_lane, refinement_start, refinement_end);
-    const std::vector<double> mandatory_samples(mandatory_sample_set.begin(), mandatory_sample_set.end());
-    samples.insert(mandatory_sample_set.begin(), mandatory_sample_set.end());
+    std::set<double>          samples = get_lane_mandatory_s_samples(road, lane, inner_lane, s_start, s_end);
+    const std::vector<double> mandatory_samples(samples.begin(), samples.end());
 
     for (std::size_t idx = 1; idx < mandatory_samples.size(); idx++)
         refine_border_interval(samples, mandatory_samples[idx - 1], mandatory_samples[idx], t_offset, eps);
@@ -425,32 +416,21 @@ std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end,
     return samples;
 }
 
-std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, double eps, bool allow_extrapolate) const
+std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, double eps) const
 {
     require_or_throw(std::isfinite(eps) && eps > 0, "eps must be finite and greater than 0 (got {})", eps);
     require_or_throw(std::isfinite(s_start) && std::isfinite(s_end) && s_start < s_end, "invalid lane mesh range [{}, {}]", s_start, s_end);
 
     const double lane_section_end = lane_section.get_end();
-    require_or_throw(allow_extrapolate || (s_start >= lane_section.s && s_end <= lane_section_end),
+    require_or_throw(s_start >= lane_section.s && s_end <= lane_section_end,
                      "lane mesh range [{}, {}] must be within lane section range [{}, {}]",
                      s_start,
                      s_end,
                      lane_section.s,
                      lane_section_end);
 
-    // only refine for s-range of lane section, linear extrapolate past ends
-    const double refinement_start = std::max(s_start, lane_section.s);
-    const double refinement_end = std::min(s_end, lane_section_end);
-
-    std::set<double> samples{s_start, s_end};
-    if (refinement_start >= refinement_end)
-        return samples;
-
-    const std::set<double> mandatory_sample_set = get_lane_mandatory_s_samples(road, lane, inner_lane, refinement_start, refinement_end);
-    samples.insert(mandatory_sample_set.begin(), mandatory_sample_set.end());
-
-    // sorted and unique; not a std::set for vector-like access
-    const std::vector<double> mandatory_samples(mandatory_sample_set.begin(), mandatory_sample_set.end());
+    std::set<double>          samples = get_lane_mandatory_s_samples(road, lane, inner_lane, s_start, s_end);
+    const std::vector<double> mandatory_samples(samples.begin(), samples.end());
 
     EdgePoints start = edge_points(mandatory_samples.front());
     for (std::size_t idx = 1; idx < mandatory_samples.size(); idx++)

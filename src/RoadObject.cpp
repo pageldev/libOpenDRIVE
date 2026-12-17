@@ -222,7 +222,7 @@ Mesh3D RoadObject::get_mesh(double                    eps,
         require_or_throw(has_t_range || this->t.has_value(), "t-coordinate is required for a road object repeat");
 
         const double s_start = r.s;
-        const double s_end = std::min(s_start + r.length, road.length);
+        const double s_end = s_start + r.length;
         const double t_start = has_t_range ? *r.t_start : *(this->t);
         const double t_end = has_t_range ? *r.t_end : *(this->t);
         const double height_start = r.height_start.value_or(this->height.value_or(default_h));

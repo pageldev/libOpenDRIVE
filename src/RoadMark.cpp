@@ -87,8 +87,7 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
     {
         const double           s_end_single_mark = is_zero(space) ? s_end : std::min(s_end, s_single_mark + length);
         const std::size_t      idx_start = out_mesh.vertices.size();
-        const std::set<double> s_samples =
-            LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps, !enforce_road_bounds);
+        const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps);
         for (const double s : s_samples)
         {
             const double t_center = lane.get_border_t(s, true) + t_offs;
