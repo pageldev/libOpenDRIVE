@@ -176,8 +176,8 @@ struct Lane : public OdrNode
     std::map<double, HeightOffset>    s_to_height_offset;
     std::map<double, LaneMaterial>    s_to_material;
     std::map<double, LaneSpeed>       s_to_speed;
-    std::map<double, LaneRule>        s_to_rule;
     std::map<double, RoadMark>        s_to_road_mark;
+    std::multimap<double, LaneRule>   s_to_rule;
     std::multimap<double, LaneAccess> s_to_access;
 };
 

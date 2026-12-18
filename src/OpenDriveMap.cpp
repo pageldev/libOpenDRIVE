@@ -184,12 +184,16 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         {
             const double      s = road_type_node.attribute("s").as_double(NAN);
             const std::string type = road_type_node.attribute("type").as_string("");
-            if (s < 0)
+            if (!std::isfinite(s) || s < 0)
             {
                 result.errors.push_back({road_type_node, "s must be greater than or equal to 0"});
                 continue;
             }
-            road->s_to_type[s] = type;
+            if (!road->s_to_type.insert_or_assign(s, type).second)
+            {
+                result.errors.push_back({road_type_node, "duplicate 's': replacing previous road type and its speed"});
+                road->s_to_speed.erase(s);
+            }
 
             if (const pugi::xml_node node = road_type_node.child("speed"))
             {
@@ -222,13 +226,14 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 hdg += this->header.offset->hdg;
             }
 
-            const pugi::xml_node geometry_node = geometry_hdr_node.first_child();
-            const std::string    geometry_type = geometry_node.name();
+            const pugi::xml_node          geometry_node = geometry_hdr_node.first_child();
+            const std::string             geometry_type = geometry_node.name();
+            std::unique_ptr<RoadGeometry> geometry;
             try
             {
                 if (geometry_type == "line")
                 {
-                    road->ref_line.s_to_geometry[s] = std::make_unique<Line>(s, x, y, hdg, length);
+                    geometry = std::make_unique<Line>(s, x, y, hdg, length);
                 }
                 else if (geometry_type == "spiral")
                 {
@@ -236,31 +241,31 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     const double curv_end = geometry_node.attribute("curvEnd").as_double(NAN);
                     if (!fix_spiral_edge_cases)
                     {
-                        road->ref_line.s_to_geometry[s] = std::make_unique<Spiral>(s, x, y, hdg, length, curv_start, curv_end);
+                        geometry = std::make_unique<Spiral>(s, x, y, hdg, length, curv_start, curv_end);
                     }
                     else
                     {
                         if (std::abs(curv_start) < 1e-6 && std::abs(curv_end) < 1e-6)
                         {
                             // In effect a line
-                            road->ref_line.s_to_geometry[s] = std::make_unique<Line>(s, x, y, hdg, length);
+                            geometry = std::make_unique<Line>(s, x, y, hdg, length);
                         }
                         else if (std::abs(curv_end - curv_start) < 1e-6)
                         {
                             // In effect an arc
-                            road->ref_line.s_to_geometry[s] = std::make_unique<Arc>(s, x, y, hdg, length, curv_start);
+                            geometry = std::make_unique<Arc>(s, x, y, hdg, length, curv_start);
                         }
                         else
                         {
                             // True spiral
-                            road->ref_line.s_to_geometry[s] = std::make_unique<Spiral>(s, x, y, hdg, length, curv_start, curv_end);
+                            geometry = std::make_unique<Spiral>(s, x, y, hdg, length, curv_start, curv_end);
                         }
                     }
                 }
                 else if (geometry_type == "arc")
                 {
                     const double curvature = geometry_node.attribute("curvature").as_double(NAN);
-                    road->ref_line.s_to_geometry[s] = std::make_unique<Arc>(s, x, y, hdg, length, curvature);
+                    geometry = std::make_unique<Arc>(s, x, y, hdg, length, curvature);
                 }
                 else if (geometry_type == "paramPoly3")
                 {
@@ -269,32 +274,32 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                     // pRange from <paramPoly3> takes precedence over <geometry, default to 'normalized'
                     const ParamPoly3::PRange p_range = p_range_geom ? *p_range_geom : p_range_hdr.value_or(ParamPoly3::PRange::Normalized);
-                    road->ref_line.s_to_geometry[s] = std::make_unique<ParamPoly3>(s,
-                                                                                   x,
-                                                                                   y,
-                                                                                   hdg,
-                                                                                   length,
-                                                                                   geometry_node.attribute("aU").as_double(NAN),
-                                                                                   geometry_node.attribute("bU").as_double(NAN),
-                                                                                   geometry_node.attribute("cU").as_double(NAN),
-                                                                                   geometry_node.attribute("dU").as_double(NAN),
-                                                                                   geometry_node.attribute("aV").as_double(NAN),
-                                                                                   geometry_node.attribute("bV").as_double(NAN),
-                                                                                   geometry_node.attribute("cV").as_double(NAN),
-                                                                                   geometry_node.attribute("dV").as_double(NAN),
-                                                                                   p_range);
+                    geometry = std::make_unique<ParamPoly3>(s,
+                                                            x,
+                                                            y,
+                                                            hdg,
+                                                            length,
+                                                            geometry_node.attribute("aU").as_double(NAN),
+                                                            geometry_node.attribute("bU").as_double(NAN),
+                                                            geometry_node.attribute("cU").as_double(NAN),
+                                                            geometry_node.attribute("dU").as_double(NAN),
+                                                            geometry_node.attribute("aV").as_double(NAN),
+                                                            geometry_node.attribute("bV").as_double(NAN),
+                                                            geometry_node.attribute("cV").as_double(NAN),
+                                                            geometry_node.attribute("dV").as_double(NAN),
+                                                            p_range);
                 }
                 else if (geometry_type == "poly3")
                 {
-                    road->ref_line.s_to_geometry[s] = std::make_unique<Poly3>(s,
-                                                                              x,
-                                                                              y,
-                                                                              hdg,
-                                                                              length,
-                                                                              geometry_node.attribute("a").as_double(NAN),
-                                                                              geometry_node.attribute("b").as_double(NAN),
-                                                                              geometry_node.attribute("c").as_double(NAN),
-                                                                              geometry_node.attribute("d").as_double(NAN));
+                    geometry = std::make_unique<Poly3>(s,
+                                                       x,
+                                                       y,
+                                                       hdg,
+                                                       length,
+                                                       geometry_node.attribute("a").as_double(NAN),
+                                                       geometry_node.attribute("b").as_double(NAN),
+                                                       geometry_node.attribute("c").as_double(NAN),
+                                                       geometry_node.attribute("d").as_double(NAN));
                 }
                 else
                 {
@@ -309,6 +314,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 invalid_geometry = true;
                 continue;
             }
+            if (!road->ref_line.s_to_geometry.insert_or_assign(s, std::move(geometry)).second)
+                result.errors.push_back({geometry_hdr_node, "duplicate 's': replacing previous road geometry"});
         }
         if (road->ref_line.s_to_geometry.empty())
         {
@@ -335,6 +342,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         for (auto& [xpath_query_str, cubic_profile] : cubic_profile_fields)
         {
             pugi::xpath_node_set xnodes = road_node.select_nodes(xpath_query_str.c_str());
+            xnodes.sort();
             for (pugi::xpath_node xnode : xnodes)
             {
                 const pugi::xml_node node = xnode.node();
@@ -357,7 +365,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     continue;
                 }
 
-                cubic_profile.s_to_poly.emplace(s, *cubic_poly);
+                if (!cubic_profile.s_to_poly.insert_or_assign(s, *cubic_poly).second)
+                    result.errors.push_back({node, fmt::format("duplicate 's': replacing previous <{}>", node.name())});
             }
         }
         if (invalid_cubic)
@@ -450,7 +459,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         width_poly->set_zero();
                     }
 
-                    lane.lane_width.s_to_poly.emplace(lane_section->s + s_offset, *width_poly);
+                    if (!lane.lane_width.s_to_poly.insert_or_assign(lane_section->s + s_offset, *width_poly).second)
+                        result.errors.push_back({lane_width_node, "duplicate 'sOffset': replacing previous lane width"});
                 }
 
                 if (with_lane_height)
@@ -472,8 +482,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                             continue;
                         }
                         height_offset->xml_offset = lane_height_node.offset_debug();
-                        if (!lane.s_to_height_offset.emplace(lane_section->s + height_offset->s_offset, *height_offset).second)
-                            result.errors.push_back({lane_height_node, "attribute 'sOffset' has a duplicate value"});
+                        if (!lane.s_to_height_offset.insert_or_assign(lane_section->s + height_offset->s_offset, *height_offset).second)
+                            result.errors.push_back({lane_height_node, "duplicate 'sOffset': replacing previous lane height"});
                     }
                 }
 
@@ -493,7 +503,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         continue;
                     }
                     material->xml_offset = material_node.offset_debug();
-                    lane.s_to_material.emplace(lane_section->s + material->s_offset, std::move(*material));
+                    if (!lane.s_to_material.insert_or_assign(lane_section->s + material->s_offset, std::move(*material)).second)
+                        result.errors.push_back({material_node, "duplicate 'sOffset': replacing previous lane material"});
                 }
 
                 for (const pugi::xml_node speed_node : lane_node.children("speed"))
@@ -511,7 +522,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         continue;
                     }
                     speed->xml_offset = speed_node.offset_debug();
-                    lane.s_to_speed.emplace(lane_section->s + speed->s_offset, std::move(*speed));
+                    if (!lane.s_to_speed.insert_or_assign(lane_section->s + speed->s_offset, std::move(*speed)).second)
+                        result.errors.push_back({speed_node, "duplicate 'sOffset': replacing previous lane speed"});
                 }
 
                 for (const pugi::xml_node access_node : lane_node.children("access"))
@@ -618,7 +630,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         continue;
                     }
 
-                    lane.s_to_road_mark.emplace(lane_section->s + roadmark->s_offset, std::move(*roadmark));
+                    if (!lane.s_to_road_mark.insert_or_assign(lane_section->s + roadmark->s_offset, std::move(*roadmark)).second)
+                        result.errors.push_back({roadmark_node, "duplicate 'sOffset': replacing previous road mark"});
                 }
             }
 
@@ -665,7 +678,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             for (auto& id_lane : lane_section->id_to_lane)
                 id_lane.second.outer_border = id_lane.second.outer_border.add(road->lane_offset);
 
-            road->s_to_lane_section.emplace(lane_section->s, std::move(*lane_section));
+            if (!road->s_to_lane_section.insert_or_assign(lane_section->s, std::move(*lane_section)).second)
+                result.errors.push_back({lane_section_node, "duplicate 's': replacing previous lane section"});
         }
         if (invalid_lane_section)
             continue; // discard road
