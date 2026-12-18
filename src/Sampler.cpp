@@ -329,8 +329,16 @@ std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, d
     EdgePoints       start = edge_points(s_start);
     for (auto end_iter = std::next(samples.begin()); end_iter != samples.end(); ++end_iter)
     {
+        const auto       start_iter = std::prev(end_iter);
         const EdgePoints end = edge_points(*end_iter);
-        refine_mesh(samples, std::prev(end_iter), end_iter, start, end, eps);
+
+        // sample both sides, skip refinement across jumps
+        const double     s_before = std::nextafter(*end_iter, *start_iter);
+        const EdgePoints edges_before = edge_points(s_before);
+        const bool       jump = std::max(norm(sub(edges_before.inner, end.inner)), norm(sub(edges_before.outer, end.outer))) > std::min(eps, 1e-3);
+        const auto       last = jump ? samples.insert(end_iter, s_before) : end_iter;
+        if (last != start_iter)
+            refine_mesh(samples, start_iter, last, start, jump ? edges_before : end, eps);
         start = end;
     }
     return samples;
