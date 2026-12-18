@@ -40,38 +40,53 @@ CubicBounds CubicPoly::bounds(double x_start, double x_end) const
     const auto   evaluate_local = [&](double dx) { return a + dx * (b + dx * (c + dx * d)); };
     const auto   derivative_local = [&](double dx) { return b + dx * (2 * c + 3 * dx * d); };
 
-    const double val_start = evaluate_local(dx_start);
-    const double val_end = evaluate_local(dx_end);
-    out.min = std::min(val_start, val_end);
-    out.max = std::max(val_start, val_end);
-
-    const auto include_in_range = [&](double& lower, double& upper, double dx, const auto& evaluate)
+    out.min = out.max = evaluate_local(dx_start);
+    out.x_min = out.x_max = x_start;
+    const auto include = [&](double dx)
     {
-        if (dx > dx_start && dx < dx_end)
+        if (dx <= dx_start || dx > dx_end)
+            return;
+        const double value = evaluate_local(dx);
+        if (value < out.min)
         {
-            const double value = evaluate(dx);
-            lower = std::min(lower, value);
-            upper = std::max(upper, value);
+            out.min = value;
+            out.x_min = x_origin + dx;
+        }
+        if (value > out.max)
+        {
+            out.max = value;
+            out.x_max = x_origin + dx;
         }
     };
+    include(dx_end);
 
     if (d != 0) // quadratic derivative
     {
         const double discriminant = c * c - 3 * b * d;
         if (discriminant >= 0) // internal extrema may exceed the endpoint bounds
         {
-            const double root = std::sqrt(discriminant);
-            include_in_range(out.min, out.max, (-c - root) / (3 * d), evaluate_local); // local max
-            include_in_range(out.min, out.max, (-c + root) / (3 * d), evaluate_local); // local min
+            // avoid cancellation in the smaller root when the cubic is nearly quadratic
+            const double q = -c - std::copysign(std::sqrt(discriminant), c);
+            include(q / (3 * d));
+            if (q != 0)
+                include(b / q);
         }
     }
     else if (c != 0) // d == 0, c != 0 -> linear derivative
-        include_in_range(out.min, out.max, -b / (2 * c), evaluate_local);
+        include(-b / (2 * c));
 
     out.d1_min = std::min(derivative_local(dx_start), derivative_local(dx_end));
     out.d1_max = std::max(derivative_local(dx_start), derivative_local(dx_end));
     if (d != 0)
-        include_in_range(out.d1_min, out.d1_max, -c / (3 * d), derivative_local);
+    {
+        const double dx = -c / (3 * d);
+        if (dx > dx_start && dx < dx_end)
+        {
+            const double value = derivative_local(dx);
+            out.d1_min = std::min(out.d1_min, value);
+            out.d1_max = std::max(out.d1_max, value);
+        }
+    }
 
     out.d1 = std::max(std::abs(out.d1_min), std::abs(out.d1_max));
     out.d2 = std::max(std::abs(2 * c + 6 * d * dx_start), std::abs(2 * c + 6 * d * dx_end));

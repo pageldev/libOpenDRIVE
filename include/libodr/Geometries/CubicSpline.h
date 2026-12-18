@@ -14,6 +14,8 @@ struct CubicBounds
     double d1 = 0;
     double d2 = 0;
     double d3 = 0;
+    double x_min = 0;
+    double x_max = 0;
 };
 
 struct CubicPoly // a + b*dx + c*dx^2 + d*dx^3 with dx = x - x_origin
@@ -27,6 +29,7 @@ struct CubicPoly // a + b*dx + c*dx^2 + d*dx^3 with dx = x - x_origin
     double      get_arclen(double x_start, double x_end) const; // arc length of the curve (x, poly(x))
     double      get_x_at_arclen(double x_start, double arclen) const;
 
+    void rebase(double x_origin_new);
     void add(const CubicPoly& other);
     void subtract(const CubicPoly& other);
     void negate();
@@ -38,9 +41,6 @@ struct CubicPoly // a + b*dx + c*dx^2 + d*dx^3 with dx = x - x_origin
     double c = 0;
     double d = 0;
     double x_origin = 0;
-
-private:
-    void rebase(double x_origin_new);
 };
 
 struct CubicProfile

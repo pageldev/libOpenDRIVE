@@ -56,6 +56,15 @@ struct Speed : public OdrNode
     std::string unit = "";
 };
 
+struct ShapeProfile
+{
+    bool   empty() const;
+    bool   add(double s, const CubicPoly& poly);
+    double evaluate(double s, double t) const;
+
+    std::map<double, CubicProfile> stations; // s -> height profile in t
+};
+
 class Road : public OdrNode
 {
 public:
@@ -90,6 +99,7 @@ public:
 
     CubicProfile lane_offset;
     CubicProfile superelevation;
+    ShapeProfile shape;
     RefLine      ref_line;
 
     std::map<double, LaneSection>     s_to_lane_section;

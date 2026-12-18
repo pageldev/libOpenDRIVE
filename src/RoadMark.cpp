@@ -91,11 +91,11 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
         for (const double s : s_samples)
         {
             const double t_center = lane.get_border_t(s, true) + t_offs;
-            const double h = get_height_offset(lane, s)[1] + h_offset; // take lane height at outer border
+            const double h = get_height_offset(lane, s)[1] + h_offset; // take lane <height> at outer border
             for (const double t : {t_center + 0.5 * width, t_center - 0.5 * width})
             {
-                const double h_edge = lane.level.value_or(false) ? h + get_superelevation_compensation(road, lane, s, t) : h;
-                out_mesh.vertices.push_back(road.get_xyz(s, t, h_edge, nullptr, nullptr, nullptr, !enforce_road_bounds));
+                const double h_edge = lane.level.value_or(false) ? get_lateral_profile_compensation(road, lane, s, t) : road.shape.evaluate(s, t);
+                out_mesh.vertices.push_back(road.get_xyz(s, t, h + h_edge, nullptr, nullptr, nullptr, !enforce_road_bounds));
                 out_mesh.st_coordinates.push_back({s, t});
             }
         }

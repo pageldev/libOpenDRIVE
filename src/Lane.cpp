@@ -6,14 +6,15 @@
 #include "libodr/Utils.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fmt/format.h>
 #include <initializer_list>
+#include <iterator>
+#include <optional>
 #include <set>
-#include <utility>
+#include <vector>
 
 namespace odr
 {
@@ -65,20 +66,24 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
     const Road&        road = *get_parent_or_throw<Road>(lane_section);
 
-    const double lane_section_s_end = lane_section.get_end();
-    require_or_throw(allow_extrapolate || (s >= lane_section.s && s <= lane_section_s_end),
-                     "s must be in lane section range [{}, {}] (got {})",
-                     lane_section.s,
-                     lane_section_s_end,
-                     s);
+    if (!allow_extrapolate)
+    {
+        const double lane_section_s_end = lane_section.get_end();
+        require_or_throw(s >= lane_section.s && s <= lane_section_s_end,
+                         "s must be in lane section range [{}, {}] (got {})",
+                         lane_section.s,
+                         lane_section_s_end,
+                         s);
+    }
     const double s_road_clamped = std::min(std::max(s, 0.0), road.length);
 
-    // OpenDRIVE v1.8.1, 11.6.4 Excluding lanes from lateral profile:
-    // "The elevation of the lane stays on the same height as the outer border of the inner connecting lane."
-    double h = this->level.value_or(false) ? get_superelevation_compensation(road, *this, s_road_clamped, t) : 0;
+    double h;
+    if (this->level.value_or(false))
+        h = get_lateral_profile_compensation(road, *this, s_road_clamped, t);
+    else
+        h = road.shape.evaluate(s_road_clamped, t);
 
-    // OpenDRIVE® Format Specification, Rev. 1.4, 5.3.7.2.1.1.9 Lane Height Record:
-    // "The surface of a lane may be offset from the plane defined by the reference line and the corresponding elevation and crossfall entries"
+    // lane height adds an offset in h to the lateral profile (v1.8.1 §11.6.3)
     if (!this->s_to_height_offset.empty())
     {
         const auto [h_inner, h_outer] = get_height_offset(*this, s_road_clamped);
@@ -99,16 +104,13 @@ Vec3D Lane::get_border_pt(double s, bool outer) const
     const double       t = this->get_border_t(s, outer);
 
     const auto [h_inner, h_outer] = get_height_offset(*this, s);
-    double h = outer ? h_outer : h_inner;
-    if (this->level.value_or(false))
-        h += get_superelevation_compensation(road, *this, s, t);
-
-    return road.get_xyz(s, t, h);
+    const double h = this->level.value_or(false) ? get_lateral_profile_compensation(road, *this, s, t) : road.shape.evaluate(s, t);
+    return road.get_xyz(s, t, (outer ? h_outer : h_inner) + h);
 }
 
 Vec3D Lane::get_centerline_pt(double s) const
 {
-    return mut(0.5, add(this->get_border_pt(s, false), this->get_border_pt(s, true)));
+    return get_surface_pt(s, 0.5 * (get_border_t(s, false) + get_border_t(s, true)));
 }
 
 double Lane::get_border_t(double s, bool outer) const
@@ -131,28 +133,92 @@ bool Lane::follows_road_direction() const
 
 Mesh3D Lane::get_mesh(double eps, std::vector<uint32_t>* outline_indices) const
 {
-    const LaneSection&     lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const std::set<double> samples = LaneSampler(*this).get_mesh_s_samples(lane_section.s, lane_section.get_end(), eps);
+    const LaneSampler  sampler(*this);
+    const LaneSection& section = sampler.lane_section;
+    std::set<double>   s_samples = sampler.get_mesh_s_samples(section.s, section.get_end(), eps);
 
-    Mesh3D mesh;
-    for (const double s : samples)
+    Mesh3D     mesh;
+    const auto append_mesh_row = [&](double s)
     {
-        for (const bool outer : {true, false})
+        const double t_outer = get_border_t(s, true);
+        const double t_inner = get_border_t(s, false);
+        mesh.vertices.push_back(get_border_pt(s, true));
+        mesh.st_coordinates.push_back({s, t_outer});
+        for (double t : sampler.get_mesh_t_samples(s, t_outer, t_inner, eps))
         {
-            mesh.vertices.push_back(this->get_border_pt(s, outer));
-            mesh.st_coordinates.push_back({s, this->get_border_t(s, outer)});
+            mesh.vertices.push_back(get_surface_pt(s, t));
+            mesh.st_coordinates.push_back({s, t});
         }
+        mesh.vertices.push_back(get_border_pt(s, false));
+        mesh.st_coordinates.push_back({s, t_inner});
+    };
+
+    std::vector<uint32_t> row_offs{0};
+    append_mesh_row(section.s);
+    for (auto s_iter = std::next(s_samples.begin()); s_iter != s_samples.end();)
+    {
+        const double      s0 = *std::prev(s_iter);
+        const double      s1 = *s_iter;
+        const uint32_t    first_vert_idx = mesh.vertices.size();
+        const std::size_t prev_indices_size = mesh.indices.size();
+        append_mesh_row(s1);
+        const uint32_t last_vert_idx = mesh.vertices.size() - 1;
+        const auto     t = [&](uint32_t idx) { return mesh.st_coordinates[idx][1]; };
+
+        // adjacent representable s values can straddle a height step
+        std::optional<LaneMeshBounds> bounds;
+        if (sampler.shaped && std::nextafter(s0, s1) < s1)
+            bounds.emplace(sampler, s0, s1);
+
+        // join rows from outer to inner, preferring the shorter diagonal in t
+        uint32_t   a = row_offs.back();
+        uint32_t   b = first_vert_idx;
+        const bool borders_fit = !bounds || bounds->interval.lane_error(*this, 0, &sampler.inner_lane) < eps;
+        while (borders_fit && (a + 1 < first_vert_idx || b < last_vert_idx))
+        {
+            const bool advance_b =
+                b < last_vert_idx && (a + 1 == first_vert_idx || !sampler.shaped || std::abs(t(a) - t(b + 1)) <= std::abs(t(a + 1) - t(b)));
+            const uint32_t c = advance_b ? b + 1 : a + 1;
+            if (bounds)
+            {
+                const auto [t_min, t_max] = std::minmax({t(a), t(b), t(c)});
+                if (bounds->triangle_error(t_min, t_max) >= eps)
+                    break;
+            }
+            if (id < 0)
+                mesh.indices.insert(mesh.indices.end(), {a, b, c});
+            else
+                mesh.indices.insert(mesh.indices.end(), {a, c, b});
+            (advance_b ? b : a) = c;
+        }
+        if (a + 1 < first_vert_idx || b < last_vert_idx)
+        {
+            mesh.indices.resize(prev_indices_size);
+            mesh.vertices.resize(first_vert_idx);
+            mesh.st_coordinates.resize(first_vert_idx);
+            const double s_mid = 0.5 * (s0 + s1);
+            require_or_throw(s_mid > s0 && s_mid < s1, "eps {} is too small to represent lane mesh", eps);
+            s_iter = s_samples.insert(s_iter, s_mid);
+            continue;
+        }
+        row_offs.push_back(first_vert_idx);
+        s_iter++;
     }
 
-    const bool ccw = this->id < 0;
-    for (std::size_t idx = 3; idx < mesh.vertices.size(); idx += 2)
-    {
-        const std::array<std::size_t, 6> patch = ccw ? std::array<std::size_t, 6>{idx - 3, idx - 1, idx, idx - 3, idx, idx - 2}
-                                                     : std::array<std::size_t, 6>{idx - 3, idx, idx - 1, idx - 3, idx - 2, idx};
-        mesh.indices.insert(mesh.indices.end(), patch.begin(), patch.end());
-    }
     if (outline_indices)
-        *outline_indices = get_triangle_strip_outline_indices<uint32_t>(mesh.vertices.size());
+    {
+        // vertex indices of row idx are in [row_offs[idx], row_offs[idx + 1])
+        row_offs.push_back(mesh.vertices.size());
+        std::vector<uint32_t>& indices = *outline_indices;
+        indices.clear();
+        for (std::size_t idx = 1; idx + 1 < row_offs.size(); idx++)
+            indices.insert(indices.end(), {row_offs[idx - 1], row_offs[idx]});
+        for (std::size_t idx = 2; idx < row_offs.size(); idx++)
+            indices.insert(indices.end(), {row_offs[idx - 1] - 1, row_offs[idx] - 1});
+        for (std::size_t idx : {std::size_t(0), row_offs.size() - 2})
+            for (uint32_t vert_idx = row_offs[idx]; vert_idx + 1 < row_offs[idx + 1]; vert_idx++)
+                indices.insert(indices.end(), {vert_idx, vert_idx + 1});
+    }
     return mesh;
 }
 

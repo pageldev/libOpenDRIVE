@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <set>
+#include <vector>
 
 namespace odr
 {
@@ -11,8 +12,10 @@ namespace odr
 class Road;
 struct Lane;
 struct LaneSection;
+struct LaneSampler;
 struct RefLine;
 struct RoadGeometry;
+struct ShapeProfile;
 template<typename T, std::size_t Dim>
 struct CubicBezier;
 
@@ -36,6 +39,15 @@ struct GeometryBounds
     double frame_mapping_error = 0; // always 0 for arc-length geometries
 };
 
+struct ShapeBounds
+{
+    double h_min = 0;
+    double h_max = 0;
+    double chord_slope = 0;
+    double chord_error = 0;
+    double t_split = 0;
+};
+
 struct IntervalBounds
 {
     // Precondition: no breakpoints inside the interval
@@ -56,18 +68,29 @@ private:
     CubicPoly        get_border_poly(const Lane& lane) const;
     DerivativeBounds lateral_bounds(const CubicPoly& border, double t_offset) const;
 
-    GeometryBounds   geometry;
-    CubicBounds      elevation;
-    CubicBounds      theta;
-    double           ref_line_d1;
-    double           ref_line_d2;
-    DerivativeBounds frame{1, 0, 0};
+    const ShapeProfile* shape = nullptr;
+    GeometryBounds      geometry;
+    CubicBounds         elevation;
+    CubicBounds         theta;
+    double              ref_line_d1;
+    double              ref_line_d2;
+    DerivativeBounds    frame{1, 0, 0};
 };
 
-struct EdgePoints
+struct LaneMeshBounds
 {
-    Vec3D inner;
-    Vec3D outer;
+    LaneMeshBounds(const LaneSampler& sampler, double s_start, double s_end);
+
+    double triangle_error(double t_min, double t_max) const;
+
+    const ShapeProfile& shape;
+    IntervalBounds      interval;
+    double              frame_t_change;
+    double              frame_h_change;
+    double              h_min;
+    double              h_max;
+    double              height_error;
+    double              t_error = 0;
 };
 
 DerivativeBounds tan_bounds(const CubicBounds& angle);
@@ -77,6 +100,8 @@ DerivativeBounds magnitudes(const CubicBounds& value);
 
 GeometryBounds cubic_bezier_bounds(const CubicBezier<double, 2>& bezier, double geometry_s, double s_start, double s_end);
 GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, double s_end);
+ShapeBounds    shape_bounds(const ShapeProfile& shape, double s, double t_min, double t_max);
+double         shape_interpolation_error(const ShapeBounds& start, const ShapeBounds& end, double dt, double t_error);
 
 std::set<double> get_ref_line_mandatory_s_samples(const RefLine& ref_line, double s_start, double s_end);
 std::set<double> get_road_mandatory_s_samples(const Road& road, double s_start, double s_end);
@@ -104,24 +129,18 @@ struct LaneSampler
 {
     explicit LaneSampler(const Lane& lane);
 
-    EdgePoints edge_points(double s) const;
-
-    std::set<double> get_mesh_s_samples(double s_start, double s_end, double eps) const;
-    std::set<double> get_border_s_samples(double s_start, double s_end, double t_offset, double eps) const;
+    std::set<double>    get_mesh_s_samples(double s_start, double s_end, double eps) const;
+    std::vector<double> get_mesh_t_samples(double s, double t_outer, double t_inner, double eps) const; // vector bc. order based on lane side
+    std::set<double>    get_border_s_samples(double s_start, double s_end, double t_offset, double eps) const;
 
     const Lane&        lane;
     const LaneSection& lane_section;
     const Road&        road;
     const Lane&        inner_lane;
+    const bool         shaped;
 
 private:
     std::set<double> get_mandatory_s_samples(double s_start, double s_end, double eps, const char* name) const;
-    void             refine_mesh(std::set<double>&          samples,
-                                 std::set<double>::iterator start_iter,
-                                 std::set<double>::iterator end_iter,
-                                 const EdgePoints&          start,
-                                 const EdgePoints&          end,
-                                 double                     eps) const;
 };
 
 } // namespace odr

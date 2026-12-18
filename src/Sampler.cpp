@@ -16,12 +16,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
-#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <vector>
 
 namespace odr
 {
@@ -120,6 +121,78 @@ GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, dou
     return bounds;
 }
 
+ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, double t_max)
+{
+    const auto& stations = shape.stations;
+    const auto  next_station_iter = stations.upper_bound(s);
+    if (next_station_iter == stations.begin())
+        return {};
+
+    const double h0 = shape.evaluate(s, t_min);
+    if (t_min == t_max)
+        return {h0, h0};
+    const double h1 = shape.evaluate(s, t_max);
+    ShapeBounds  bounds;
+    bounds.h_min = std::min(h0, h1);
+    bounds.h_max = std::max(h0, h1);
+    bounds.chord_slope = (h1 - h0) / (t_max - t_min);
+    if (std::nextafter(t_min, t_max) == t_max)
+        return bounds; // opposite sides of a step
+
+    // between shape stations, use t breakpoints from both
+    const auto& [s0, profile] = *std::prev(next_station_iter);
+    const double weight = next_station_iter == stations.end() ? 0 : (s - s0) / (next_station_iter->first - s0);
+    double       lower = 0;
+    double       upper = 0;
+    double       lo = t_min;
+    while (lo < t_max)
+    {
+        double     hi = t_max;
+        const auto get_poly = [&](const CubicProfile& section)
+        {
+            const auto next_iter = section.s_to_poly.upper_bound(lo);
+            if (next_iter != section.s_to_poly.end())
+                hi = std::min(hi, next_iter->first);
+            CubicPoly poly = next_iter == section.s_to_poly.begin() ? CubicPoly{} : std::prev(next_iter)->second;
+            poly.rebase(lo);
+            return poly;
+        };
+
+        CubicPoly residual = get_poly(profile);
+        if (weight != 0)
+        {
+            const CubicPoly next = get_poly(next_station_iter->second);
+            residual.a += weight * (next.a - residual.a);
+            residual.b += weight * (next.b - residual.b);
+            residual.c += weight * (next.c - residual.c);
+            residual.d += weight * (next.d - residual.d);
+        }
+
+        // extrema of shape minus chord include peaks between t breakpoints
+        residual.a -= h0 + (lo - t_min) * bounds.chord_slope;
+        residual.b -= bounds.chord_slope;
+        const CubicBounds extrema = residual.bounds(lo, hi);
+        if (std::max(-extrema.min, extrema.max) > std::max(-lower, upper))
+            bounds.t_split = -extrema.min > extrema.max ? extrema.x_min : extrema.x_max;
+        lower = std::min(lower, extrema.min);
+        upper = std::max(upper, extrema.max);
+        lo = hi;
+    }
+    bounds.h_min += lower;
+    bounds.h_max += upper;
+    // the surface and a triangle vertex can have opposite residuals
+    bounds.chord_error = upper - lower;
+    bounds.t_split = std::clamp(bounds.t_split, std::nextafter(t_min, t_max), std::nextafter(t_max, t_min));
+    return bounds;
+}
+
+double shape_interpolation_error(const ShapeBounds& start, const ShapeBounds& end, double dt, double t_error)
+{
+    // shape is linear in s at fixed t, so the two chords form a bilinear patch
+    const double twist = dt * std::abs(end.chord_slope - start.chord_slope);
+    return std::max(start.chord_error, end.chord_error) + 0.25 * twist + t_error * std::max(std::abs(start.chord_slope), std::abs(end.chord_slope));
+}
+
 IntervalBounds::IntervalBounds(const RefLine& ref_line, double s_start, double s_end) :
     s_start(s_start), s_end(s_end), s_mid(0.5 * (s_start + s_end)), length(s_end - s_start)
 {
@@ -133,6 +206,8 @@ IntervalBounds::IntervalBounds(const RefLine& ref_line, double s_start, double s
 
 IntervalBounds::IntervalBounds(const Road& road, double s_start, double s_end) : IntervalBounds(road.ref_line, s_start, s_end)
 {
+    if (!road.shape.empty())
+        shape = &road.shape;
     theta = profile_bounds(road.superelevation);
     // derivatives of e_s and the unbanked frame in Road::get_xyz
     const double es_d1 = std::hypot(geometry.lateral_d1, elevation.d2);
@@ -180,6 +255,56 @@ double IntervalBounds::curve_error(const DerivativeBounds& offset) const
     return mapping_error + std::min(0.5 * length * speed, 0.125 * length * length * acceleration);
 }
 
+LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, double s_end) :
+    shape(sampler.road.shape), interval(sampler.road, s_start, s_end)
+{
+    Vec3D t0, h0, t1, h1;
+    sampler.road.get_xyz(s_start, 0, 0, nullptr, &t0, &h0);
+    sampler.road.get_xyz(s_end, 0, 0, nullptr, &t1, &h1);
+    frame_t_change = euclDistance(t0, t1);
+    frame_h_change = euclDistance(h0, h1);
+
+    const auto [h_inner_start, h_outer_start] = get_height_offset(sampler.lane, s_start);
+    const auto [h_inner_end, h_outer_end] = get_height_offset(sampler.lane, s_end);
+    h_min = std::min({h_inner_start, h_outer_start, h_inner_end, h_outer_end});
+    h_max = std::max({h_inner_start, h_outer_start, h_inner_end, h_outer_end});
+    const double dh_start = h_outer_start - h_inner_start;
+    const double dh_end = h_outer_end - h_inner_end;
+    height_error = 0.25 * std::abs(dh_end - dh_start);
+    if (dh_start == 0 && dh_end == 0)
+        return;
+
+    // lane height is linear in the fraction of lane width, which can change along s
+    const CubicPoly inner = sampler.inner_lane.outer_border.get_poly(interval.s_mid).value_or(CubicPoly{});
+    const CubicPoly outer = sampler.lane.outer_border.get_poly(interval.s_mid).value_or(CubicPoly{});
+    const double    d2 = std::max(inner.bounds(s_start, s_end).d2, outer.bounds(s_start, s_end).d2);
+    CubicPoly       width = outer;
+    width.subtract(inner);
+    const double      dw = width.evaluate(s_end) - width.evaluate(s_start);
+    const double      drift = 0.125 * interval.length * interval.length * d2 + 0.25 * std::abs(dw);
+    const CubicBounds width_bounds = width.bounds(s_start, s_end);
+    const double      min_width = std::max(width_bounds.min, -width_bounds.max);
+    if (min_width > 0)
+        height_error += drift * std::max(std::abs(dh_start), std::abs(dh_end)) / min_width;
+    else
+        t_error = drift; // at zero width compare points at the same fraction of lane width
+}
+
+double LaneMeshBounds::triangle_error(double t_min, double t_max) const
+{
+    const ShapeBounds start = shape_bounds(shape, interval.s_start, t_min - t_error, t_max + t_error);
+    const ShapeBounds end = shape_bounds(shape, interval.s_end, t_min - t_error, t_max + t_error);
+    const double      lower = h_min + std::min(start.h_min, end.h_min);
+    const double      upper = h_max + std::max(start.h_max, end.h_max);
+
+    // interpolate at fixed (t,h), then bound the twist from the change in the road frame
+    const double offset = std::max(std::abs(t_min), std::abs(t_max)) + std::max(std::abs(lower), std::abs(upper));
+    const double dt = t_max - t_min;
+    const double twist = dt * frame_t_change + (upper - lower) * frame_h_change;
+    const double h_error = shape_interpolation_error(start, end, dt, t_error) + height_error;
+    return interval.curve_error({offset, 0, 0}) + 0.25 * twist + std::hypot(t_error, h_error);
+}
+
 double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane* inner_lane) const
 {
     const auto [h_inner_start, h_outer_start] = get_height_offset(lane, s_start);
@@ -194,13 +319,26 @@ double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane*
     {
         CubicPoly              border = get_border_poly(border_lane);
         const DerivativeBounds lateral = lateral_bounds(border, t_offset);
-        DerivativeBounds       height = linear_bounds(h_start, h_end);
+        double                 shape_bound = 0;
+        if (shape)
+        {
+            CubicPoly shape_border = is_level ? base_border : border;
+            if (!is_level)
+                shape_border.a += t_offset;
+            h_start += shape->evaluate(s_start, shape_border.evaluate(s_start));
+            h_end += shape->evaluate(s_end, shape_border.evaluate(s_end));
+            const CubicBounds t = shape_border.bounds(s_start, s_end);
+            const ShapeBounds start = shape_bounds(*shape, s_start, t.min, t.max);
+            const ShapeBounds end = shape_bounds(*shape, s_end, t.min, t.max);
+            shape_bound = shape_interpolation_error(start, end, t.max - t.min, 0.125 * length * length * t.d2);
+        }
+        DerivativeBounds height = linear_bounds(h_start, h_end);
         if (is_level)
         {
             border.subtract(base_border);
             height = sum(height, product(tan_theta, lateral_bounds(border, t_offset)));
         }
-        return curve_error(sum(lateral, height)); // e_t and e_h share the same derivative bounds
+        return curve_error(sum(lateral, height)) + shape_bound; // e_t and e_h share the same derivative bounds
     };
 
     const double outer_error = edge_error(lane, h_outer_start, h_outer_end); // road marks only need the outer border
@@ -238,6 +376,16 @@ std::set<double> get_lane_mandatory_s_samples(const Road& road, const Lane& lane
     insert_map_keys_if_in_range(samples, lane.outer_border.s_to_poly, s_start, s_end);
     insert_map_keys_if_in_range(samples, inner_lane.outer_border.s_to_poly, s_start, s_end);
     insert_map_keys_if_in_range(samples, lane.s_to_height_offset, s_start, s_end);
+    if (!road.shape.empty())
+    {
+        if (lane.level.value_or(false))
+            insert_map_keys_if_in_range(samples, get_inner_non_level_lane(lane).outer_border.s_to_poly, s_start, s_end);
+        insert_map_keys_if_in_range(samples, road.shape.stations, s_start, s_end);
+        // sample both sides of a possible jump from zero at the first <shape> record
+        const double first_shape_s = road.shape.stations.begin()->first;
+        if (first_shape_s > s_start && first_shape_s <= s_end)
+            samples.insert(std::nextafter(first_shape_s, s_start));
+    }
 
     return samples;
 }
@@ -289,13 +437,9 @@ LaneSampler::LaneSampler(const Lane& lane) :
     lane(lane),
     lane_section(*get_parent_or_throw<LaneSection>(lane)),
     road(*get_parent_or_throw<Road>(lane_section)),
-    inner_lane(lane_section.id_to_lane.at(next_towards_zero(lane.id)))
+    inner_lane(lane_section.id_to_lane.at(next_towards_zero(lane.id))),
+    shaped(!road.shape.empty() && !lane.level.value_or(false))
 {
-}
-
-EdgePoints LaneSampler::edge_points(double s) const
-{
-    return {lane.get_border_pt(s, false), lane.get_border_pt(s, true)};
 }
 
 std::set<double> LaneSampler::get_mandatory_s_samples(double s_start, double s_end, double eps, const char* name) const
@@ -323,46 +467,69 @@ std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end,
     return samples;
 }
 
-std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, double eps) const
+std::vector<double> LaneSampler::get_mesh_t_samples(double s, double t_outer, double t_inner, double eps) const
 {
-    std::set<double> samples = get_mandatory_s_samples(s_start, s_end, eps, "lane mesh");
-    EdgePoints       start = edge_points(s_start);
-    for (auto end_iter = std::next(samples.begin()); end_iter != samples.end(); ++end_iter)
-    {
-        const auto       start_iter = std::prev(end_iter);
-        const EdgePoints end = edge_points(*end_iter);
+    if (!shaped || is_zero(t_outer - t_inner))
+        return {};
 
-        // sample both sides, skip refinement across jumps
-        const double     s_before = std::nextafter(*end_iter, *start_iter);
-        const EdgePoints edges_before = edge_points(s_before);
-        const bool       jump = std::max(norm(sub(edges_before.inner, end.inner)), norm(sub(edges_before.outer, end.outer))) > std::min(eps, 1e-3);
-        const auto       last = jump ? samples.insert(end_iter, s_before) : end_iter;
-        if (last != start_iter)
-            refine_mesh(samples, start_iter, last, start, jump ? edges_before : end, eps);
-        start = end;
+    std::vector<double> t_samples;
+    double              t0 = t_outer;
+    std::size_t         idx = 0;
+    while (t0 != t_inner)
+    {
+        const double t1 = idx < t_samples.size() ? t_samples[idx] : t_inner;
+        const auto [a, b] = std::minmax(t0, t1);
+        const ShapeBounds bounds = shape_bounds(road.shape, s, a, b);
+        // reserve half the tolerance for the error between rows
+        if (bounds.chord_error <= 0.5 * eps)
+        {
+            t0 = t1;
+            idx++;
+        }
+        else
+            t_samples.insert(t_samples.begin() + idx, bounds.t_split);
     }
-    return samples;
+    return t_samples;
 }
 
-void LaneSampler::refine_mesh(std::set<double>&          samples,
-                              std::set<double>::iterator start_iter,
-                              std::set<double>::iterator end_iter,
-                              const EdgePoints&          start,
-                              const EdgePoints&          end,
-                              double                     eps) const
+std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, double eps) const
 {
-    const IntervalBounds interval(road, *start_iter, *end_iter);
+    std::set<double> s_samples = get_mandatory_s_samples(s_start, s_end, eps, "lane mesh");
 
-    // triangulating a bilinear patch adds at most 1/4 of the twist magnitude to the error
-    const double twist = 0.25 * norm(add(sub(start.outer, end.outer), sub(end.inner, start.inner)));
-    if (interval.lane_error(lane, 0, &inner_lane) + twist < eps)
-        return;
+    // Sample both sides of jumps at mandatory breakpoints.
+    const double jump_threshold = std::min(eps, 1e-3);
+    for (auto it = std::next(s_samples.begin()); it != s_samples.end(); ++it)
+    {
+        const double before = std::nextafter(*it, s_start);
+        if (euclDistance(lane.get_border_pt(before, false), lane.get_border_pt(*it, false)) > jump_threshold ||
+            euclDistance(lane.get_border_pt(before, true), lane.get_border_pt(*it, true)) > jump_threshold)
+            s_samples.insert(it, before);
+    }
 
-    require_or_throw(interval.s_mid > *start_iter && interval.s_mid < *end_iter, "eps {} is too small to represent lane mesh", eps);
-    const auto       mid_iter = samples.insert(end_iter, interval.s_mid);
-    const EdgePoints mid = edge_points(*mid_iter);
-    refine_mesh(samples, start_iter, mid_iter, start, mid, eps);
-    refine_mesh(samples, mid_iter, end_iter, mid, end, eps);
+    const auto span = [&](double s) { return sub(lane.get_border_pt(s, true), lane.get_border_pt(s, false)); };
+    Vec3D      start_span = shaped ? Vec3D{} : span(s_start);
+    const auto mesh_error = [&](double s0, double s1)
+    {
+        if (std::nextafter(s0, s1) == s1)
+        {
+            if (!shaped)
+                start_span = span(s1);
+            return 0.0;
+        }
+
+        const double error = IntervalBounds(road, s0, s1).lane_error(lane, 0, &inner_lane);
+        if (shaped || error >= eps) // Lane::get_mesh bounds the triangles for shaped lanes
+            return error;
+
+        // triangulating a bilinear patch adds at most 1/4 of the twist magnitude to the error
+        const Vec3D  end_span = span(s1);
+        const double total = error + 0.25 * euclDistance(start_span, end_span);
+        if (total < eps)
+            start_span = end_span;
+        return total;
+    };
+    refine_samples(s_samples, eps, "lane mesh", mesh_error);
+    return s_samples;
 }
 
 } // namespace odr

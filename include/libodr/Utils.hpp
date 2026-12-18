@@ -118,34 +118,6 @@ std::vector<T> approximate_linear_quad_bezier(const std::array<Vec<T, Dim>, 3>& 
     return p_vals;
 }
 
-template<typename T>
-inline std::vector<T> get_triangle_strip_outline_indices(std::size_t num_vertices)
-{
-    if (num_vertices < 3)
-        return {};
-
-    std::vector<T> out_indices;
-    out_indices.reserve(num_vertices + 4);
-
-    for (std::size_t idx = 0; idx < num_vertices - 2; idx += 2)
-    {
-        out_indices.push_back(idx);
-        out_indices.push_back(idx + 2);
-    }
-    for (std::size_t idx = 0 + 1; idx < num_vertices - 2; idx += 2)
-    {
-        out_indices.push_back(idx);
-        out_indices.push_back(idx + 2);
-    }
-
-    out_indices.push_back(0);
-    out_indices.push_back(1);
-    out_indices.push_back(num_vertices - 2);
-    out_indices.push_back(num_vertices - 1);
-
-    return out_indices;
-}
-
 inline int next_towards_zero(int value)
 {
     if (value > 0)
@@ -165,11 +137,11 @@ inline const Lane& get_inner_non_level_lane(const Lane& lane)
     return lane_section.id_to_lane.at(inner_lane_id);
 }
 
-inline double get_superelevation_compensation(const Road& road, const Lane& lane, double s, double t)
+inline double get_lateral_profile_compensation(const Road& road, const Lane& lane, double s, double t)
 {
     const double theta = road.superelevation.evaluate(s).value_or(0.0);
     const double t_base = get_inner_non_level_lane(lane).get_border_t(s, true);
-    return -std::tan(theta) * (t - t_base);
+    return road.shape.evaluate(s, t_base) - std::tan(theta) * (t - t_base);
 }
 
 // {inner, outer}, linearly interpolated between <height> records, starting at zero
@@ -194,6 +166,15 @@ inline Vec2D get_height_offset(const Lane& lane, double s)
     const auto& [s_next, next] = *next_iter;
     const double p = (s - s_prev) / (s_next - s_prev);
     return {prev.inner + p * (next.inner - prev.inner), prev.outer + p * (next.outer - prev.outer)};
+}
+
+inline CubicPoly parse_cubic_poly(const pugi::xml_node& node, double origin)
+{
+    return CubicPoly(node.attribute("a").as_double(NAN),
+                     node.attribute("b").as_double(NAN),
+                     node.attribute("c").as_double(NAN),
+                     node.attribute("d").as_double(NAN),
+                     origin);
 }
 
 inline bool parse_bool(std::string_view s)

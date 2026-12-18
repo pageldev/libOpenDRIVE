@@ -333,8 +333,20 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             const pugi::xml_node lateral_profile_node = road_node.child("lateralProfile");
             if (const pugi::xml_node crossfall_node = lateral_profile_node.child("crossfall"))
                 result.errors.push_back({crossfall_node, "<crossfall> is not supported"});
-            if (const pugi::xml_node shape_node = lateral_profile_node.child("shape"))
-                result.errors.push_back({shape_node, "<shape> is not supported"});
+            for (const pugi::xml_node shape_node : lateral_profile_node.children("shape"))
+            {
+                const double s = shape_node.attribute("s").as_double(NAN);
+                const double t = shape_node.attribute("t").as_double(NAN);
+                try
+                {
+                    if (!road->shape.add(s, parse_cubic_poly(shape_node, t)))
+                        result.errors.push_back({shape_node, "duplicate 's' and 't': replacing previous shape"});
+                }
+                catch (const std::exception& ex)
+                {
+                    result.errors.push_back({shape_node, ex.what()});
+                }
+            }
         }
 
         // parse elevation profiles, lane offsets, superelevation
@@ -352,11 +364,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 try
                 {
                     require_or_throw(s >= 0, "s must be greater than or equal to 0 (got {})", s);
-                    cubic_poly.emplace(node.attribute("a").as_double(NAN),
-                                       node.attribute("b").as_double(NAN),
-                                       node.attribute("c").as_double(NAN),
-                                       node.attribute("d").as_double(NAN),
-                                       s);
+                    cubic_poly = parse_cubic_poly(node, s);
                 }
                 catch (const std::exception& ex)
                 {
@@ -438,11 +446,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     try
                     {
                         require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
-                        width_poly.emplace(lane_width_node.attribute("a").as_double(NAN),
-                                           lane_width_node.attribute("b").as_double(NAN),
-                                           lane_width_node.attribute("c").as_double(NAN),
-                                           lane_width_node.attribute("d").as_double(NAN),
-                                           lane_section->s + s_offset);
+                        width_poly = parse_cubic_poly(lane_width_node, lane_section->s + s_offset);
                     }
                     catch (const std::exception& ex)
                     {

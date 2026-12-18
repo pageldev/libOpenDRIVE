@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -30,6 +31,32 @@ RoadLink::RoadLink(const std::string&          element_id,
 }
 
 Speed::Speed(const std::string& max, const std::string& unit) : max(max), unit(unit) {}
+
+bool ShapeProfile::empty() const
+{
+    return stations.empty();
+}
+
+bool ShapeProfile::add(double s, const CubicPoly& poly)
+{
+    require_or_throw(std::isfinite(s) && s >= 0, "invalid shape s (got {})", s);
+    return stations[s].s_to_poly.insert_or_assign(poly.x_origin, poly).second;
+}
+
+double ShapeProfile::evaluate(double s, double t) const
+{
+    const auto next_iter = stations.upper_bound(s); // first element > s
+    if (next_iter == stations.begin())              // no records or s before first <shape>
+        return 0;
+
+    // interpolate heights at the same road t (v1.8.1 §10.5.3)
+    const auto& [s0, profile] = *std::prev(next_iter);
+    const double h0 = profile.evaluate(t).value_or(0);
+    if (next_iter == stations.end() || s == s0)
+        return h0;
+    const double h1 = next_iter->second.evaluate(t).value_or(0);
+    return h0 + (s - s0) / (next_iter->first - s0) * (h1 - h0);
+}
 
 Road::Road(const std::string&         id,
            double                     length,
