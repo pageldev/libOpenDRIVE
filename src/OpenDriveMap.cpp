@@ -20,7 +20,6 @@
 #include "libodr/Utils.hpp"
 
 #include <algorithm>
-#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -105,10 +104,10 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
     {
         try
         {
-            this->header.offset.emplace(offset_node.attribute("x").as_double(NAN),
-                                        offset_node.attribute("y").as_double(NAN),
-                                        offset_node.attribute("z").as_double(NAN),
-                                        offset_node.attribute("hdg").as_double(NAN));
+            this->header.offset.emplace(try_get_attribute<double>(offset_node, "x").value_or(NAN),
+                                        try_get_attribute<double>(offset_node, "y").value_or(NAN),
+                                        try_get_attribute<double>(offset_node, "z").value_or(NAN),
+                                        try_get_attribute<double>(offset_node, "hdg").value_or(NAN));
             this->header.offset->xml_offset = offset_node.offset_debug();
         }
         catch (const std::exception& ex)
@@ -138,7 +137,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         try
         {
             road.emplace(*road_id,
-                         road_node.attribute("length").as_double(NAN),
+                         try_get_attribute<double>(road_node, "length").value_or(NAN),
                          try_get_attribute<std::string>(road_node, "junction", false, "-1"),
                          try_get_enum<Road::TrafficRule>(road_node, "rule"),
                          try_get_attribute<std::string>(road_node, "name"));
@@ -182,7 +181,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         // parse road type and speed
         for (const pugi::xml_node road_type_node : road_node.children("type"))
         {
-            const double      s = road_type_node.attribute("s").as_double(NAN);
+            const double      s = try_get_attribute<double>(road_type_node, "s").value_or(NAN);
             const std::string type = road_type_node.attribute("type").as_string("");
             if (!std::isfinite(s) || s < 0)
             {
@@ -210,11 +209,11 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         const pugi::xml_node plan_view_node = road_node.child("planView");
         for (const pugi::xml_node geometry_hdr_node : plan_view_node.children("geometry"))
         {
-            const double s = geometry_hdr_node.attribute("s").as_double(NAN);
-            double       hdg = geometry_hdr_node.attribute("hdg").as_double(NAN);
-            const double length = geometry_hdr_node.attribute("length").as_double(NAN);
-            double       x = geometry_hdr_node.attribute("x").as_double(NAN);
-            double       y = geometry_hdr_node.attribute("y").as_double(NAN);
+            const double s = try_get_attribute<double>(geometry_hdr_node, "s").value_or(NAN);
+            double       hdg = try_get_attribute<double>(geometry_hdr_node, "hdg").value_or(NAN);
+            const double length = try_get_attribute<double>(geometry_hdr_node, "length").value_or(NAN);
+            double       x = try_get_attribute<double>(geometry_hdr_node, "x").value_or(NAN);
+            double       y = try_get_attribute<double>(geometry_hdr_node, "y").value_or(NAN);
 
             if (this->header.offset)
             {
@@ -237,8 +236,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 }
                 else if (geometry_type == "spiral")
                 {
-                    const double curv_start = geometry_node.attribute("curvStart").as_double(NAN);
-                    const double curv_end = geometry_node.attribute("curvEnd").as_double(NAN);
+                    const double curv_start = try_get_attribute<double>(geometry_node, "curvStart").value_or(NAN);
+                    const double curv_end = try_get_attribute<double>(geometry_node, "curvEnd").value_or(NAN);
                     if (!fix_spiral_edge_cases)
                     {
                         geometry = std::make_unique<Spiral>(s, x, y, hdg, length, curv_start, curv_end);
@@ -264,7 +263,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 }
                 else if (geometry_type == "arc")
                 {
-                    const double curvature = geometry_node.attribute("curvature").as_double(NAN);
+                    const double curvature = try_get_attribute<double>(geometry_node, "curvature").value_or(NAN);
                     geometry = std::make_unique<Arc>(s, x, y, hdg, length, curvature);
                 }
                 else if (geometry_type == "paramPoly3")
@@ -279,14 +278,14 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                                             y,
                                                             hdg,
                                                             length,
-                                                            geometry_node.attribute("aU").as_double(NAN),
-                                                            geometry_node.attribute("bU").as_double(NAN),
-                                                            geometry_node.attribute("cU").as_double(NAN),
-                                                            geometry_node.attribute("dU").as_double(NAN),
-                                                            geometry_node.attribute("aV").as_double(NAN),
-                                                            geometry_node.attribute("bV").as_double(NAN),
-                                                            geometry_node.attribute("cV").as_double(NAN),
-                                                            geometry_node.attribute("dV").as_double(NAN),
+                                                            try_get_attribute<double>(geometry_node, "aU").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "bU").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "cU").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "dU").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "aV").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "bV").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "cV").value_or(NAN),
+                                                            try_get_attribute<double>(geometry_node, "dV").value_or(NAN),
                                                             p_range);
                 }
                 else if (geometry_type == "poly3")
@@ -296,10 +295,10 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                                        y,
                                                        hdg,
                                                        length,
-                                                       geometry_node.attribute("a").as_double(NAN),
-                                                       geometry_node.attribute("b").as_double(NAN),
-                                                       geometry_node.attribute("c").as_double(NAN),
-                                                       geometry_node.attribute("d").as_double(NAN));
+                                                       try_get_attribute<double>(geometry_node, "a").value_or(NAN),
+                                                       try_get_attribute<double>(geometry_node, "b").value_or(NAN),
+                                                       try_get_attribute<double>(geometry_node, "c").value_or(NAN),
+                                                       try_get_attribute<double>(geometry_node, "d").value_or(NAN));
                 }
                 else
                 {
@@ -335,8 +334,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 result.errors.push_back({crossfall_node, "<crossfall> is not supported"});
             for (const pugi::xml_node shape_node : lateral_profile_node.children("shape"))
             {
-                const double s = shape_node.attribute("s").as_double(NAN);
-                const double t = shape_node.attribute("t").as_double(NAN);
+                const double s = try_get_attribute<double>(shape_node, "s").value_or(NAN);
+                const double t = try_get_attribute<double>(shape_node, "t").value_or(NAN);
                 try
                 {
                     if (!road->shape.add(s, parse_cubic_poly(shape_node, t)))
@@ -358,7 +357,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             for (pugi::xpath_node xnode : xnodes)
             {
                 const pugi::xml_node node = xnode.node();
-                const double         s = node.attribute("s").as_double(NAN);
+                const double         s = try_get_attribute<double>(node, "s").value_or(NAN);
 
                 std::optional<CubicPoly> cubic_poly;
                 try
@@ -391,13 +390,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         bool invalid_lane_section = false;
         for (const pugi::xml_node lane_section_node : road_node.child("lanes").children("laneSection"))
         {
-            if (lane_section_node.attribute("singleSide").as_bool())
+            if (try_get_attribute<bool>(lane_section_node, "singleSide").value_or(false))
                 result.errors.push_back({lane_section_node, "'singleSide' lane sections are not supported"});
 
             std::optional<LaneSection> lane_section;
             try
             {
-                lane_section.emplace(lane_section_node.attribute("s").as_double(NAN));
+                lane_section.emplace(try_get_attribute<double>(lane_section_node, "s").value_or(NAN));
             }
             catch (const std::exception& ex)
             {
@@ -433,14 +432,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         .first->second;
                 lane.xml_offset = lane_node.offset_debug();
 
-                if (const pugi::xml_attribute id_attr = lane_node.child("link").child("predecessor").attribute("id"))
-                    lane.predecessor = id_attr.as_int();
-                if (const pugi::xml_attribute id_attr = lane_node.child("link").child("successor").attribute("id"))
-                    lane.successor = id_attr.as_int();
+                const pugi::xml_node lane_link_node = lane_node.child("link");
+                lane.predecessor = try_get_attribute<int>(lane_link_node.child("predecessor"), "id");
+                lane.successor = try_get_attribute<int>(lane_link_node.child("successor"), "id");
 
                 for (const pugi::xml_node lane_width_node : lane_node.children("width"))
                 {
-                    const double s_offset = lane_width_node.attribute("sOffset").as_double(NAN);
+                    const double s_offset = try_get_attribute<double>(lane_width_node, "sOffset").value_or(NAN);
 
                     std::optional<CubicPoly> width_poly;
                     try
@@ -474,9 +472,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         std::optional<HeightOffset> height_offset;
                         try
                         {
-                            height_offset.emplace(lane_height_node.attribute("sOffset").as_double(NAN),
-                                                  lane_height_node.attribute("inner").as_double(NAN),
-                                                  lane_height_node.attribute("outer").as_double(NAN)
+                            height_offset.emplace(try_get_attribute<double>(lane_height_node, "sOffset").value_or(NAN),
+                                                  try_get_attribute<double>(lane_height_node, "inner").value_or(NAN),
+                                                  try_get_attribute<double>(lane_height_node, "outer").value_or(NAN)
 
                             );
                         }
@@ -496,7 +494,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     std::optional<LaneMaterial> material;
                     try
                     {
-                        material.emplace(material_node.attribute("sOffset").as_double(NAN),
+                        material.emplace(try_get_attribute<double>(material_node, "sOffset").value_or(NAN),
                                          try_get_attribute<std::string>(material_node, "surface"),
                                          try_get_attribute<double>(material_node, "friction"),
                                          try_get_attribute<double>(material_node, "roughness"));
@@ -516,8 +514,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     std::optional<LaneSpeed> speed;
                     try
                     {
-                        speed.emplace(speed_node.attribute("sOffset").as_double(NAN),
-                                      speed_node.attribute("max").as_double(NAN),
+                        speed.emplace(try_get_attribute<double>(speed_node, "sOffset").value_or(NAN),
+                                      try_get_attribute<double>(speed_node, "max").value_or(NAN),
                                       try_get_attribute<std::string>(speed_node, "unit"));
                     }
                     catch (const std::exception& ex)
@@ -537,8 +535,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     {
                         const auto restriction = try_get_enum<LaneAccess::Restriction>(access_node, "restriction", true);
                         require_or_throw((bool)restriction, "restriction '{}' invalid", access_node.attribute("restriction").as_string(""));
-                        access.emplace(
-                            access_node.attribute("sOffset").as_double(NAN), *restriction, try_get_enum<LaneAccess::Rule>(access_node, "rule"));
+                        access.emplace(try_get_attribute<double>(access_node, "sOffset").value_or(NAN),
+                                       *restriction,
+                                       try_get_enum<LaneAccess::Rule>(access_node, "rule"));
                     }
                     catch (const std::exception& ex)
                     {
@@ -554,7 +553,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     std::optional<LaneRule> rule;
                     try
                     {
-                        rule.emplace(rule_node.attribute("sOffset").as_double(NAN), rule_node.attribute("value").as_string(""));
+                        rule.emplace(try_get_attribute<double>(rule_node, "sOffset").value_or(NAN), rule_node.attribute("value").as_string(""));
                     }
                     catch (const std::exception& ex)
                     {
@@ -570,7 +569,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     std::optional<RoadMark> roadmark;
                     try
                     {
-                        roadmark.emplace(roadmark_node.attribute("sOffset").as_double(NAN),
+                        roadmark.emplace(try_get_attribute<double>(roadmark_node, "sOffset").value_or(NAN),
                                          try_get_enum<RoadMark::Color>(roadmark_node, "color"),
                                          try_get_enum<RoadMark::Type>(roadmark_node, "type", true),
                                          try_get_attribute<double>(roadmark_node, "width"),
@@ -607,9 +606,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                                 std::optional<RoadMarkLine> roadmark_line;
                                 try
                                 {
-                                    roadmark_line.emplace(roadmarks_line_node.attribute("sOffset").as_double(NAN),
-                                                          roadmarks_line_node.attribute("tOffset").as_double(NAN),
-                                                          roadmarks_line_node.attribute("length").as_double(NAN),
+                                    roadmark_line.emplace(try_get_attribute<double>(roadmarks_line_node, "sOffset").value_or(NAN),
+                                                          try_get_attribute<double>(roadmarks_line_node, "tOffset").value_or(NAN),
+                                                          try_get_attribute<double>(roadmarks_line_node, "length").value_or(NAN),
                                                           try_get_attribute<double>(roadmarks_line_node, "width", treat_value_zero_as_missing),
                                                           try_get_attribute<double>(roadmarks_line_node, "space"),
                                                           try_get_enum<RoadMark::Color>(roadmarks_line_node, "color"),
@@ -740,9 +739,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 {
                     try
                     {
-                        road_object->repeats.emplace_back(repeat_node.attribute("s").as_double(NAN),
-                                                          repeat_node.attribute("length").as_double(NAN),
-                                                          repeat_node.attribute("distance").as_double(NAN),
+                        road_object->repeats.emplace_back(try_get_attribute<double>(repeat_node, "s").value_or(NAN),
+                                                          try_get_attribute<double>(repeat_node, "length").value_or(NAN),
+                                                          try_get_attribute<double>(repeat_node, "distance").value_or(NAN),
                                                           try_get_attribute<double>(repeat_node, "tStart"),
                                                           try_get_attribute<double>(repeat_node, "tEnd"),
                                                           try_get_attribute<double>(repeat_node, "heightStart"),
@@ -772,14 +771,16 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                     for (const pugi::xml_node corner_local_node : outline_node.children("cornerLocal"))
                     {
-                        double z = corner_local_node.attribute("z").as_double(NAN);
+                        double z = try_get_attribute<double>(corner_local_node, "z").value_or(NAN);
                         if (local_road_object_outlines_use_absolute_z && this->header.offset)
                             z += this->header.offset->z;
-                        const Vec3D pt_local{corner_local_node.attribute("u").as_double(NAN), corner_local_node.attribute("v").as_double(NAN), z};
+                        const Vec3D pt_local{try_get_attribute<double>(corner_local_node, "u").value_or(NAN),
+                                             try_get_attribute<double>(corner_local_node, "v").value_or(NAN),
+                                             z};
                         try
                         {
                             road_object_outline.outline.emplace_back(pt_local,
-                                                                     corner_local_node.attribute("height").as_double(NAN),
+                                                                     try_get_attribute<double>(corner_local_node, "height").value_or(NAN),
                                                                      default_local_outline_type,
                                                                      try_get_attribute<int>(corner_local_node, "id"));
                             road_object_outline.outline.back().xml_offset = corner_local_node.offset_debug();
@@ -792,13 +793,13 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                     for (const pugi::xml_node corner_road_node : outline_node.children("cornerRoad"))
                     {
-                        const Vec3D pt_road{corner_road_node.attribute("s").as_double(NAN),
-                                            corner_road_node.attribute("t").as_double(NAN),
-                                            corner_road_node.attribute("dz").as_double(NAN)};
+                        const Vec3D pt_road{try_get_attribute<double>(corner_road_node, "s").value_or(NAN),
+                                            try_get_attribute<double>(corner_road_node, "t").value_or(NAN),
+                                            try_get_attribute<double>(corner_road_node, "dz").value_or(NAN)};
                         try
                         {
                             road_object_outline.outline.emplace_back(pt_road,
-                                                                     corner_road_node.attribute("height").as_double(NAN),
+                                                                     try_get_attribute<double>(corner_road_node, "height").value_or(NAN),
                                                                      RoadObjectCorner::Type::Road,
                                                                      try_get_attribute<int>(corner_road_node, "id"));
                             road_object_outline.outline.back().xml_offset = corner_road_node.offset_debug();
@@ -850,10 +851,10 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 try
                 {
                     road_signal.emplace(*signal_id,
-                                        signal_node.attribute("s").as_double(NAN),
-                                        signal_node.attribute("t").as_double(NAN),
-                                        signal_node.attribute("zOffset").as_double(0.0), // default to 0, often treated as optional
-                                        signal_node.attribute("dynamic").as_bool(),
+                                        try_get_attribute<double>(signal_node, "s").value_or(NAN),
+                                        try_get_attribute<double>(signal_node, "t").value_or(NAN),
+                                        try_get_attribute<double>(signal_node, "zOffset").value_or(0.0), // default to 0, often treated as optional
+                                        try_get_attribute<bool>(signal_node, "dynamic").value_or(false),
                                         try_get_orientation(signal_node, "orientation").value_or(RoadObject::Orientation::None),
                                         try_get_attribute<double>(signal_node, "value"),
                                         try_get_attribute<double>(signal_node, "height"),
@@ -877,14 +878,15 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                 for (const pugi::xml_node validity_node : signal_node.children("validity"))
                 {
-                    if (!(validity_node.attribute("fromLane") && validity_node.attribute("toLane")))
+                    const std::optional<int> from_lane = try_get_attribute<int>(validity_node, "fromLane");
+                    const std::optional<int> to_lane = try_get_attribute<int>(validity_node, "toLane");
+
+                    if (!from_lane || !to_lane)
                     {
                         result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
                         continue;
                     }
-                    const int from_lane = validity_node.attribute("fromLane").as_int(INT_MIN);
-                    const int to_lane = validity_node.attribute("toLane").as_int(INT_MAX);
-                    road_signal->lane_validities.emplace_back(from_lane, to_lane);
+                    road_signal->lane_validities.emplace_back(*from_lane, *to_lane);
                     road_signal->lane_validities.back().xml_offset = validity_node.offset_debug();
                 }
 

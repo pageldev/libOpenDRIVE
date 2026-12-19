@@ -168,20 +168,12 @@ inline Vec2D get_height_offset(const Lane& lane, double s)
     return {prev.inner + p * (next.inner - prev.inner), prev.outer + p * (next.outer - prev.outer)};
 }
 
-inline CubicPoly parse_cubic_poly(const pugi::xml_node& node, double origin)
-{
-    return CubicPoly(node.attribute("a").as_double(NAN),
-                     node.attribute("b").as_double(NAN),
-                     node.attribute("c").as_double(NAN),
-                     node.attribute("d").as_double(NAN),
-                     origin);
-}
-
 inline bool parse_bool(std::string_view s)
 {
     return s == "1" || s == "true" || s == "yes";
 }
 
+// parses doubles significantly faster than pugixml's as_double()
 template<typename T>
 std::optional<T> try_get_attribute(const pugi::xml_node& node,
                                    const char*           attr_name,
@@ -230,6 +222,15 @@ try_get_attribute(const pugi::xml_node& node, const char* attr_name, bool treat_
     if (value && std::find(values_as_missing.begin(), values_as_missing.end(), *value) != values_as_missing.end())
         return std::nullopt;
     return value;
+}
+
+inline CubicPoly parse_cubic_poly(const pugi::xml_node& node, double origin)
+{
+    return CubicPoly(try_get_attribute<double>(node, "a").value_or(NAN),
+                     try_get_attribute<double>(node, "b").value_or(NAN),
+                     try_get_attribute<double>(node, "c").value_or(NAN),
+                     try_get_attribute<double>(node, "d").value_or(NAN),
+                     origin);
 }
 
 template<typename T>

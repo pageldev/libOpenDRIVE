@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <set>
 #include <utility>
 
 namespace odr
@@ -209,27 +208,27 @@ CubicProfile CubicProfile::add(const CubicProfile& other) const
     if (this->s_to_poly.empty())
         return other;
 
-    std::set<double> s_values = get_map_keys(this->s_to_poly);
-    std::set<double> s_values_other = get_map_keys(other.s_to_poly);
-    s_values.insert(s_values_other.begin(), s_values_other.end());
+    CubicProfile     out;
+    const CubicPoly* lhs = nullptr;
+    const CubicPoly* rhs = nullptr;
 
-    CubicProfile retval;
-    for (const double s : s_values)
+    auto left_iter = s_to_poly.begin();
+    auto right_iter = other.s_to_poly.begin();
+    while (left_iter != s_to_poly.end() || right_iter != other.s_to_poly.end())
     {
-        const std::optional<CubicPoly>& this_poly = this->get_poly(s);
-        const std::optional<CubicPoly>& other_poly = other.get_poly(s);
+        const bool   take_left = right_iter == other.s_to_poly.end() || (left_iter != s_to_poly.end() && left_iter->first <= right_iter->first);
+        const double s = take_left ? left_iter->first : right_iter->first;
+        if (left_iter != s_to_poly.end() && left_iter->first == s)
+            lhs = &(left_iter++)->second;
+        if (right_iter != other.s_to_poly.end() && right_iter->first == s)
+            rhs = &(right_iter++)->second;
 
-        if (!this_poly || !other_poly) // can't be both invalid
-        {
-            retval.s_to_poly[s] = this_poly.has_value() ? *this_poly : *other_poly;
-            continue;
-        }
-
-        CubicPoly result = *this_poly;
-        result.add(*other_poly);
-        retval.s_to_poly[s] = result;
+        CubicPoly poly = lhs ? *lhs : *rhs;
+        if (lhs && rhs)
+            poly.add(*rhs);
+        out.s_to_poly.emplace_hint(out.s_to_poly.end(), s, poly);
     }
-    return retval;
+    return out;
 }
 
 std::optional<CubicPoly> CubicProfile::get_poly(double s) const
