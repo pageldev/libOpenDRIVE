@@ -451,6 +451,18 @@ https://creativecommons.org/licenses/by-nc/4.0/
     <elevationProfile>
       <elevation s="0" a="0" b="0" c="0" d="0" />
     </elevationProfile>
+    <lateralProfile>
+      <shape s="0" t="-8" a="0.642" b="-0.288" c="0.033" d="0" />
+      <shape s="20" t="-8" a="-0.358" b="0.112" c="-0.007" d="0" />
+      <shape s="24" t="-8" a="0" b="0" c="0" d="0" />
+      <shape s="44" t="-8" a="0" b="0" c="0" d="0" />
+      <shape s="44.5" t="-8" a="0.00955" b="0.0026" c="-0.0002" d="0" />
+      <shape s="45.5" t="-8" a="0.06575" b="0.013" c="-0.001" d="0" />
+      <shape s="46" t="-8" a="0.0753" b="0.0156" c="-0.0012" d="0" />
+      <shape s="46.5" t="-8" a="0.06575" b="0.013" c="-0.001" d="0" />
+      <shape s="47.5" t="-8" a="0.00955" b="0.0026" c="-0.0002" d="0" />
+      <shape s="48" t="-8" a="0" b="0" c="0" d="0" />
+    </lateralProfile>
     <lanes>
       <laneSection s="0">
         <left>
