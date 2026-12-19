@@ -329,16 +329,16 @@ Mesh3D RoadObject::get_mesh(double                    eps,
 
     for (const RoadObjectOutline& road_object_outline : this->outlines)
     {
-        const bool        is_closed = road_object_outline.closed.value_or(true);
-        const std::size_t min_points = is_closed ? 3 : 2;
-        if (road_object_outline.outline.size() < min_points)
+        const std::size_t num_pts = road_object_outline.outline.size();
+        if (num_pts < 2)
         {
             if (warnings)
-                warnings->push_back(fmt::format("cannot create {} outline with fewer than {} points", is_closed ? "closed" : "open", min_points));
+                warnings->push_back("cannot create outline with fewer than 2 points");
             continue;
         }
 
-        Mesh3D outline_road_obj_mesh;
+        const bool is_closed = num_pts >= 3 && road_object_outline.closed.value_or(true); // treat two-point closed outlines as open
+        Mesh3D     outline_road_obj_mesh;
 
         // add top outline first - ensure the top vertices are at the front
         const bool is_flat_outline = std::all_of(
@@ -387,24 +387,22 @@ Mesh3D RoadObject::get_mesh(double                    eps,
         if (is_closed)
         {
             // run 2D triangulation on top vertices
-            const std::vector<size_t> idx_patch_top =
-                mapbox::earcut<size_t>(outline_road_obj_mesh.vertices.data(), road_object_outline.outline.size());
+            const std::vector<size_t> idx_patch_top = mapbox::earcut<size_t>(outline_road_obj_mesh.vertices.data(), num_pts);
             outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), idx_patch_top.begin(), idx_patch_top.end());
         }
 
         // add walls
         if (!is_flat_surface)
         {
-            const std::size_t N = road_object_outline.outline.size();
-            for (std::size_t idx = 0; idx < N - 1; idx++)
+            for (std::size_t idx = 0; idx < num_pts - 1; idx++)
             {
-                std::array<size_t, 6> wall_idx_patch = {idx, idx + N, idx + 1, idx + 1, idx + N, idx + N + 1};
+                std::array<size_t, 6> wall_idx_patch = {idx, idx + num_pts, idx + 1, idx + 1, idx + num_pts, idx + num_pts + 1};
                 outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), wall_idx_patch.begin(), wall_idx_patch.end());
             }
 
             if (is_closed)
             {
-                std::array<size_t, 6> last_idx_patch = {N - 1, 2 * N - 1, 0, 0, 2 * N - 1, N};
+                std::array<size_t, 6> last_idx_patch = {num_pts - 1, 2 * num_pts - 1, 0, 0, 2 * num_pts - 1, num_pts};
                 outline_road_obj_mesh.indices.insert(outline_road_obj_mesh.indices.end(), last_idx_patch.begin(), last_idx_patch.end());
             }
         }
