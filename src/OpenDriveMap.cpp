@@ -656,27 +656,22 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 continue;
             }
 
-            // iterate from lane #1 towards +inf
-            const auto id_lane_iter1 = std::next(id_lane_iter0);
-            for (auto iter = id_lane_iter1; iter != lane_section->id_to_lane.end(); iter++)
+            const auto derive_outer_borders_for_side = [&](auto begin_iter, auto end_iter)
             {
-                if (iter == id_lane_iter1)
-                    iter->second.outer_border = iter->second.lane_width;
-                else
-                    iter->second.outer_border = std::prev(iter)->second.outer_border.add(iter->second.lane_width);
-            }
+                for (auto iter = begin_iter; iter != end_iter; iter++)
+                {
+                    Lane&        lane = iter->second;
+                    CubicProfile width = lane.id > 0 ? lane.lane_width : lane.lane_width.negate();
 
-            // iterate from lane #-1 towards -inf
-            // "For a reverse iterator r constructed from an iterator i, the relationship &*r == &*(i - 1) is always true"
-            // The reverse iterator points to the element that is one before the element referred by the id_lane_iter0!
-            const std::map<int, Lane>::reverse_iterator r_id_lane_iter1(id_lane_iter0);
-            for (auto r_iter = r_id_lane_iter1; r_iter != lane_section->id_to_lane.rend(); r_iter++)
-            {
-                if (r_iter == r_id_lane_iter1)
-                    r_iter->second.outer_border = r_iter->second.lane_width.negate();
-                else
-                    r_iter->second.outer_border = std::prev(r_iter)->second.outer_border.add(r_iter->second.lane_width.negate());
-            }
+                    // extrapolate widths to the lane section start before adding the lane offset
+                    auto& polys = width.s_to_poly;
+                    if (!polys.empty())
+                        polys.try_emplace(lane_section->s, polys.begin()->second);
+                    lane.outer_border = iter == begin_iter ? std::move(width) : std::prev(iter)->second.outer_border.add(width);
+                }
+            };
+            derive_outer_borders_for_side(std::next(id_lane_iter0), lane_section->id_to_lane.end());
+            derive_outer_borders_for_side(std::make_reverse_iterator(id_lane_iter0), lane_section->id_to_lane.rend());
 
             // OpenDRIVE Format Specification, Rev. 1.4, 3.3.2 Lane Offset:
             // "... lane 0 may be offset using a cubic polynom"
