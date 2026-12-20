@@ -45,16 +45,18 @@ bool ShapeProfile::add(double s, const CubicPoly& poly)
 
 double ShapeProfile::evaluate(double s, double t) const
 {
-    const auto next_iter = stations.upper_bound(s); // first element > s
-    if (next_iter == stations.begin())              // no records or s before first <shape>
+    if (stations.empty())
         return 0;
 
-    // interpolate heights at the same road t (v1.8.1 §10.5.3)
+    s = std::max(s, stations.begin()->first);       // hold the first shape profile back to the road start
+    const auto next_iter = stations.upper_bound(s); // first element > s
     const auto& [s0, profile] = *std::prev(next_iter);
-    const double h0 = profile.evaluate(t, false).value_or(0);
+    const double h0 = profile.evaluate(t, true).value_or(0);
     if (next_iter == stations.end() || s == s0)
         return h0;
-    const double h1 = next_iter->second.evaluate(t, false).value_or(0);
+
+    // linearly interpolate between shape stations along s (v1.8.1 §10.5.3)
+    const double h1 = next_iter->second.evaluate(t, true).value_or(0);
     return h0 + (s - s0) / (next_iter->first - s0) * (h1 - h0);
 }
 

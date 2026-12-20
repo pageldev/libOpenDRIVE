@@ -124,10 +124,11 @@ GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, dou
 ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, double t_max)
 {
     const auto& stations = shape.stations;
-    const auto  next_station_iter = stations.upper_bound(s);
-    if (next_station_iter == stations.begin())
+    if (stations.empty())
         return {};
 
+    s = std::max(s, stations.begin()->first); // hold the first shape profile back to the road start
+    const auto   next_station_iter = stations.upper_bound(s);
     const double h0 = shape.evaluate(s, t_min);
     if (t_min == t_max)
         return {h0, h0};
@@ -148,20 +149,24 @@ ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, doub
     while (lo < t_max)
     {
         double     hi = t_max;
-        const auto get_poly = [&](const CubicProfile& section)
+        const auto get_poly_and_limit_hi = [&](const CubicProfile& section)
         {
-            const auto next_iter = section.s_to_poly.upper_bound(lo);
-            if (next_iter != section.s_to_poly.end())
+            const auto& polys = section.s_to_poly;
+            if (polys.empty())
+                return CubicPoly{};
+
+            const auto next_iter = polys.upper_bound(std::max(lo, polys.begin()->first));
+            if (next_iter != polys.end())
                 hi = std::min(hi, next_iter->first);
-            CubicPoly poly = next_iter == section.s_to_poly.begin() ? CubicPoly{} : std::prev(next_iter)->second;
+            CubicPoly poly = std::prev(next_iter)->second;
             poly.rebase(lo);
             return poly;
         };
 
-        CubicPoly residual = get_poly(profile);
+        CubicPoly residual = get_poly_and_limit_hi(profile);
         if (weight != 0)
         {
-            const CubicPoly next = get_poly(next_station_iter->second);
+            const CubicPoly next = get_poly_and_limit_hi(next_station_iter->second);
             residual.a += weight * (next.a - residual.a);
             residual.b += weight * (next.b - residual.b);
             residual.c += weight * (next.c - residual.c);
@@ -381,10 +386,6 @@ std::set<double> get_lane_mandatory_s_samples(const Road& road, const Lane& lane
         if (lane.level.value_or(false))
             insert_map_keys_if_in_range(samples, get_inner_non_level_lane(lane).outer_border.s_to_poly, s_start, s_end);
         insert_map_keys_if_in_range(samples, road.shape.stations, s_start, s_end);
-        // sample both sides of a possible jump from zero at the first <shape> record
-        const double first_shape_s = road.shape.stations.begin()->first;
-        if (first_shape_s > s_start && first_shape_s <= s_end)
-            samples.insert(std::nextafter(first_shape_s, s_start));
     }
 
     return samples;
