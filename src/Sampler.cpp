@@ -220,13 +220,13 @@ IntervalBounds::IntervalBounds(const Road& road, double s_start, double s_end) :
 
 CubicBounds IntervalBounds::profile_bounds(const CubicProfile& profile) const
 {
-    const std::optional<CubicPoly> poly = profile.get_poly(s_mid);
+    const std::optional<CubicPoly> poly = profile.get_poly(s_mid, true);
     return poly ? poly->bounds(s_start, s_end) : CubicBounds{};
 }
 
 CubicPoly IntervalBounds::get_border_poly(const Lane& lane) const
 {
-    return lane.outer_border.get_poly(s_mid).value_or(CubicPoly{});
+    return lane.outer_border.get_poly(s_mid, false).value_or(CubicPoly{});
 }
 
 DerivativeBounds IntervalBounds::lateral_bounds(const CubicPoly& border, double t_offset) const
@@ -275,8 +275,8 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
         return;
 
     // lane height is linear in the fraction of lane width, which can change along s
-    const CubicPoly inner = sampler.inner_lane.outer_border.get_poly(interval.s_mid).value_or(CubicPoly{});
-    const CubicPoly outer = sampler.lane.outer_border.get_poly(interval.s_mid).value_or(CubicPoly{});
+    const CubicPoly inner = sampler.inner_lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
+    const CubicPoly outer = sampler.lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
     const double    d2 = std::max(inner.bounds(s_start, s_end).d2, outer.bounds(s_start, s_end).d2);
     CubicPoly       width = outer;
     width.subtract(inner);

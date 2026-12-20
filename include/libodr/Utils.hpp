@@ -139,7 +139,7 @@ inline const Lane& get_inner_non_level_lane(const Lane& lane)
 
 inline double get_lateral_profile_compensation(const Road& road, const Lane& lane, double s, double t)
 {
-    const double theta = road.superelevation.evaluate(s).value_or(0.0);
+    const double theta = road.superelevation.evaluate(s, true).value_or(0.0);
     const double t_base = get_inner_non_level_lane(lane).get_border_t(s, true);
     return road.shape.evaluate(s, t_base) - std::tan(theta) * (t - t_base);
 }

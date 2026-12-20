@@ -51,10 +51,10 @@ double ShapeProfile::evaluate(double s, double t) const
 
     // interpolate heights at the same road t (v1.8.1 §10.5.3)
     const auto& [s0, profile] = *std::prev(next_iter);
-    const double h0 = profile.evaluate(t).value_or(0);
+    const double h0 = profile.evaluate(t, false).value_or(0);
     if (next_iter == stations.end() || s == s0)
         return h0;
-    const double h1 = next_iter->second.evaluate(t).value_or(0);
+    const double h1 = next_iter->second.evaluate(t, false).value_or(0);
     return h0 + (s - s0) / (next_iter->first - s0) * (h1 - h0);
 }
 
@@ -97,7 +97,7 @@ Vec3D Road::get_xyz(double s, double t, double h, Vec3D* _e_s, Vec3D* _e_t, Vec3
     const Vec3D e_h_base = crossProduct(e_s, e_t_base);
 
     // Rodrigues rotation of e_t_base around e_s by theta; simplified since dot(k,v)=0 and cross(k,v)=e_h_base
-    const double theta = this->superelevation.evaluate(s_clamped).value_or(0.0);
+    const double theta = this->superelevation.evaluate(s_clamped, true).value_or(0.0);
     const double cos_theta = std::cos(theta);
     const double sin_theta = std::sin(theta);
     const Vec3D  e_t = normalize(Vec3D{cos_theta * e_t_base[0] + sin_theta * e_h_base[0],

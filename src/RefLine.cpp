@@ -45,7 +45,7 @@ Vec3D RefLine::get_xyz(double s) const
     const RoadGeometry* geom = this->get_geometry(s);
     require_or_throw(geom != nullptr, "reference line has no geometry at s {}", s);
     const Vec2D pt_xy = geom->get_xy(s);
-    return Vec3D{pt_xy[0], pt_xy[1], this->elevation_profile.evaluate(s).value_or(0.0)};
+    return Vec3D{pt_xy[0], pt_xy[1], this->elevation_profile.evaluate(s, true).value_or(0.0)};
 }
 
 Vec3D RefLine::derivative(double s) const
@@ -53,7 +53,7 @@ Vec3D RefLine::derivative(double s) const
     const RoadGeometry* geom = this->get_geometry(s);
     require_or_throw(geom != nullptr, "reference line has no geometry at s {}", s);
     const Vec2D d_xy = geom->derivative(s);
-    return Vec3D{d_xy[0], d_xy[1], this->elevation_profile.derivative(s).value_or(0.0)};
+    return Vec3D{d_xy[0], d_xy[1], this->elevation_profile.derivative(s, true).value_or(0.0)};
 }
 
 double RefLine::match(double x, double y) const

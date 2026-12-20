@@ -381,9 +381,11 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
         if (this->header.offset && this->header.offset->z != 0)
         {
-            CubicProfile z_offset;
-            z_offset.s_to_poly.emplace(0.0, CubicPoly(this->header.offset->z, 0, 0, 0));
-            road->ref_line.elevation_profile = road->ref_line.elevation_profile.add(z_offset);
+            auto& elevations = road->ref_line.elevation_profile.s_to_poly;
+            if (elevations.empty())
+                elevations.emplace(0.0, CubicPoly{});
+            for (auto& [s, poly] : elevations)
+                poly.a += this->header.offset->z;
         }
 
         // parse road lane sections and lanes

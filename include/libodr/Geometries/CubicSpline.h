@@ -47,10 +47,10 @@ struct CubicProfile
 {
     CubicProfile() = default;
 
-    std::optional<double> evaluate(double s) const;
-    std::optional<double> derivative(double s) const;
+    std::optional<double> evaluate(double s, bool extrapolate_start = true) const;
+    std::optional<double> derivative(double s, bool extrapolate_start = true) const;
 
-    std::optional<CubicPoly> get_poly(double s) const;
+    std::optional<CubicPoly> get_poly(double s, bool extrapolate_start = true) const;
 
     [[nodiscard]] CubicProfile negate() const;
     [[nodiscard]] CubicProfile add(const CubicProfile& other) const;

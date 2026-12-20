@@ -177,17 +177,17 @@ void CubicPoly::set_zero()
     d = 0;
 }
 
-std::optional<double> CubicProfile::evaluate(double s) const
+std::optional<double> CubicProfile::evaluate(double s, bool extrapolate_start) const
 {
-    const std::optional<CubicPoly>& poly = this->get_poly(s);
+    const std::optional<CubicPoly>& poly = this->get_poly(s, extrapolate_start);
     if (!poly)
         return std::nullopt;
     return poly->evaluate(s);
 }
 
-std::optional<double> CubicProfile::derivative(double s) const
+std::optional<double> CubicProfile::derivative(double s, bool extrapolate_start) const
 {
-    const std::optional<CubicPoly>& poly = this->get_poly(s);
+    const std::optional<CubicPoly>& poly = this->get_poly(s, extrapolate_start);
     if (!poly)
         return std::nullopt;
     return poly->derivative(s);
@@ -231,18 +231,16 @@ CubicProfile CubicProfile::add(const CubicProfile& other) const
     return out;
 }
 
-std::optional<CubicPoly> CubicProfile::get_poly(double s) const
+std::optional<CubicPoly> CubicProfile::get_poly(double s, bool extrapolate_start) const
 {
     if (this->s_to_poly.empty())
         return std::nullopt;
 
-    if (s < this->s_to_poly.begin()->first)
-        return std::nullopt;
-
-    // will return last poly for s > s_end
-    auto target_poly_iter = this->s_to_poly.upper_bound(s);
+    auto target_poly_iter = this->s_to_poly.upper_bound(s); // first element > s
     if (target_poly_iter != this->s_to_poly.begin())
         target_poly_iter--;
+    else if (!extrapolate_start)
+        return std::nullopt;
     return target_poly_iter->second;
 }
 
