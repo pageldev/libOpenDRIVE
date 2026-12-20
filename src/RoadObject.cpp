@@ -42,9 +42,10 @@ RoadObjectRepeat::RoadObjectRepeat(double                s,
 {
     require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
     require_or_throw(length >= 0, "length must be greater than or equal to 0 (got {})", length);
+    require_or_throw(std::isfinite(s + length), "s + length must be finite (got {} + {})", s, length);
     require_or_throw(distance >= 0, "distance must be greater than or equal to 0 (got {})", distance);
-    require_or_throw(!t_start || !std::isnan(*t_start), "tStart must not be NaN");
-    require_or_throw(!t_end || !std::isnan(*t_end), "tEnd must not be NaN");
+    require_or_throw(!t_start || std::isfinite(*t_start), "tStart must be finite");
+    require_or_throw(!t_end || std::isfinite(*t_end), "tEnd must be finite");
     require_or_throw(!height_start || !std::isnan(*height_start), "heightStart must not be NaN"); // OpenDRIVE 1.4-1.6 allows negative height
     require_or_throw(!height_end || !std::isnan(*height_end), "heightEnd must not be NaN");
     require_or_throw(!width_start || width_start >= 0, "widthStart must be greater than or equal to 0");
@@ -107,7 +108,7 @@ RoadObject::RoadObject(const std::string&         id,
     is_dynamic(is_dynamic)
 {
     require_or_throw(!s || std::isfinite(*s), "s must be finite");
-    require_or_throw(!t || !std::isnan(*t), "t must not be NaN");
+    require_or_throw(!t || std::isfinite(*t), "t must be finite");
     require_or_throw(!z_offset || !std::isnan(*z_offset), "zOffset must not be NaN");
     require_or_throw(!length || length > 0, "length must be greater than 0");
     require_or_throw(!valid_length || valid_length >= 0, "valid length must be greater than or equal to 0");
@@ -274,29 +275,46 @@ Mesh3D RoadObject::get_mesh(double                    eps,
         }
         else // continuous object
         {
+            require_or_throw(s_start < s_end, "invalid s-range [{}, {}]", s_start, s_end);
+            require_or_throw(!enforce_road_bounds || (s_start >= 0 && s_end <= road.length), "repeat must be in road range [0, {}]", road.length);
+
             Mesh3D     continuous_road_obj_mesh;
             const bool extrude_as_wall =
                 extrude_zero_height_lines && is_zero(width_start) && is_zero(width_end) && is_zero(height_start) && is_zero(height_end);
 
             const std::array<size_t, 24> idx_patch_template = {1, 5, 4, 1, 4, 0, 2, 7, 6, 2, 3, 7, 1, 6, 5, 1, 2, 6, 0, 4, 7, 0, 7, 3};
 
-            const std::set<double> s_samples = RoadSampler(road).get_polyline_s_samples(s_start, t_start, s_end, t_end, eps);
+            const auto get_p = [&](double s) { return (s - s_start) / (s_end - s_start); };
+            const auto get_t = [&](double s) { return s == s_end ? t_end : t_start + get_p(s) * (t_end - t_start); };
+
+            const double     s_start_clamp = std::clamp(s_start, 0.0, road.length);
+            const double     s_end_clamp = std::clamp(s_end, 0.0, road.length);
+            std::set<double> s_samples;
+            if (s_start_clamp < s_end_clamp) // object can lie entirely beyond road
+                s_samples = RoadSampler(road).get_polyline_s_samples(s_start_clamp, get_t(s_start_clamp), s_end_clamp, get_t(s_end_clamp), eps);
+            s_samples.insert(s_samples.begin(), s_start);
+            s_samples.insert(s_samples.end(), s_end);
+
             for (const double s : s_samples)
             {
-                const double p = (s_end == s_start) ? 1.0 : (s - s_start) / (s_end - s_start);
-                const double t_s = t_start + p * (t_end - t_start);
+                const double p = get_p(s);
+                const double t_s = get_t(s);
                 const double h_s = extrude_as_wall ? zero_height_line_height : height_start + p * (height_end - height_start);
                 const double z_offset_s = z_offset_start + p * (z_offset_end - z_offset_start);
                 const double w_s = width_start + p * (width_end - width_start);
                 const double z_bottom = z_offset_s + std::min(0.0, h_s);
                 const double z_top = z_offset_s + std::max(0.0, h_s);
 
-                continuous_road_obj_mesh.vertices.push_back(
-                    road.get_xyz(s, t_s - 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, !enforce_road_bounds));
-                continuous_road_obj_mesh.vertices.push_back(
-                    road.get_xyz(s, t_s + 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, !enforce_road_bounds));
-                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s + 0.5 * w_s, z_top, nullptr, nullptr, nullptr, !enforce_road_bounds));
-                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s - 0.5 * w_s, z_top, nullptr, nullptr, nullptr, !enforce_road_bounds));
+                Vec3D offset{0.0, 0.0, 0.0};
+
+                const double s_clamp = std::clamp(s, 0.0, road.length);
+                if (s != s_clamp) // linearly extrapolate past road ends
+                    offset = mut(s - s_clamp, road.ref_line.derivative(s_clamp));
+
+                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s - 0.5 * w_s, z_bottom), offset));
+                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s + 0.5 * w_s, z_bottom), offset));
+                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s + 0.5 * w_s, z_top), offset));
+                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s - 0.5 * w_s, z_top), offset));
 
                 const std::array<Vec2D, 4> s_t_coords = {{{s, t_s - 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s - 0.5 * w_s}}};
                 continuous_road_obj_mesh.st_coordinates.insert(continuous_road_obj_mesh.st_coordinates.end(), s_t_coords.begin(), s_t_coords.end());
@@ -316,9 +334,6 @@ Mesh3D RoadObject::get_mesh(double                    eps,
                     continuous_road_obj_mesh.indices.insert(continuous_road_obj_mesh.indices.end(), wall_idx_patch.begin(), wall_idx_patch.end());
                 }
             }
-            if (continuous_road_obj_mesh.vertices.empty()) // can happen for e.g. s_start == s_end
-                continue;
-
             const std::size_t           last_idx = continuous_road_obj_mesh.vertices.size() - 1;
             const std::array<size_t, 6> back_idx_patch = {last_idx - 3, last_idx - 2, last_idx - 1, last_idx - 3, last_idx - 1, last_idx};
             continuous_road_obj_mesh.indices.insert(continuous_road_obj_mesh.indices.end(), back_idx_patch.begin(), back_idx_patch.end());

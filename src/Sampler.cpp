@@ -409,27 +409,18 @@ std::set<double> RoadSampler::get_polyline_s_samples(double s_start, double t_st
     require_or_throw(std::isfinite(eps) && eps > 0, "eps must be finite and greater than 0 (got {})", eps);
     require_or_throw(std::isfinite(t_start) && std::isfinite(t_end), "invalid t-range [{}, {}]", t_start, t_end);
     require_or_throw(std::isfinite(s_start) && std::isfinite(s_end) && s_start < s_end, "invalid s-range [{}, {}]", s_start, s_end);
-
-    // Road::get_xyz extrapolates linearly beyond the road ends
-    const double refinement_start = std::max(s_start, 0.0);
-    const double refinement_end = std::min(s_end, road.length);
-    if (refinement_start >= refinement_end)
-        return {s_start, s_end};
+    require_or_throw(s_start >= 0.0 && s_end <= road.length, "s-range [{}, {}] outside road bounds [0, {}]", s_start, s_end, road.length);
 
     const double t_slope = (t_end - t_start) / (s_end - s_start);
     const auto   get_t = [&](double s) { return s == s_end ? t_end : t_start + (s - s_start) * t_slope; };
 
-    std::set<double> samples = get_road_mandatory_s_samples(road, refinement_start, refinement_end);
+    std::set<double> samples = get_road_mandatory_s_samples(road, s_start, s_end);
     const auto       error = [&](double interval_start, double interval_end)
     {
         const IntervalBounds interval(road, interval_start, interval_end);
         return interval.curve_error(interval.linear_bounds(get_t(interval_start), get_t(interval_end)));
     };
     refine_samples(samples, eps, "road line", error);
-    if (s_start < refinement_start)
-        samples.insert(samples.begin(), s_start);
-    if (s_end > refinement_end)
-        samples.insert(samples.end(), s_end);
     return samples;
 }
 
