@@ -334,6 +334,7 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
     frame_t_change = euclDistance(t0, t1);
     frame_h_change = euclDistance(h0, h1);
 
+    // assumes height is linearly interpolated along s and across the lane
     const auto [h_inner_start, h_outer_start] = get_height_offset(sampler.lane, s_start);
     const auto [h_inner_end, h_outer_end] = get_height_offset(sampler.lane, s_end);
     h_min = std::min({h_inner_start, h_outer_start, h_inner_end, h_outer_end});
@@ -344,7 +345,7 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
     if (dh_start == 0 && dh_end == 0)
         return;
 
-    // lane height is linear in the fraction of lane width, which can change along s
+    // account for height changes when the lane shifts or changes width
     const CubicPoly inner = interval.get_border_poly(sampler.inner_lane);
     const CubicPoly outer = interval.get_border_poly(sampler.lane);
     const double    d2 = std::max(cubic_bounds(inner, s_start, s_end).d2, cubic_bounds(outer, s_start, s_end).d2);
@@ -380,7 +381,7 @@ double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane*
     const auto [h_inner_start, h_outer_start] = get_height_offset(lane, s_start);
     const auto [h_inner_end, h_outer_end] = get_height_offset(lane, s_end);
 
-    // consecutive level lanes measure the t-offset from the outer border of the nearest non-level lane toward the center
+    // consecutive level lanes share the same base border
     const bool             is_level = lane.level.value_or(false);
     const CubicPoly        base_border = is_level ? get_border_poly(get_inner_non_level_lane(lane)) : CubicPoly{};
     const DerivativeBounds tan_theta = is_level ? tan_bounds(theta) : DerivativeBounds{};
@@ -405,6 +406,7 @@ double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane*
         DerivativeBounds height = linear_bounds(h_start, h_end);
         if (is_level)
         {
+            // match lateral profile compensation, keep borders at same height before <height> offsets
             border.subtract(base_border);
             height = sum(height, product(tan_theta, lateral_bounds(border, t_offset)));
         }
