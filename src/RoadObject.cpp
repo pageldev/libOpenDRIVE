@@ -275,7 +275,6 @@ Mesh3D RoadObject::get_mesh(double                    eps,
         }
         else // continuous object
         {
-            require_or_throw(s_start < s_end, "invalid s-range [{}, {}]", s_start, s_end);
             require_or_throw(!enforce_road_bounds || (s_start >= 0 && s_end <= road.length), "repeat must be in road range [0, {}]", road.length);
 
             Mesh3D     continuous_road_obj_mesh;
@@ -284,27 +283,18 @@ Mesh3D RoadObject::get_mesh(double                    eps,
 
             const std::array<size_t, 24> idx_patch_template = {1, 5, 4, 1, 4, 0, 2, 7, 6, 2, 3, 7, 1, 6, 5, 1, 2, 6, 0, 4, 7, 0, 7, 3};
 
-            const auto get_p = [&](double s) { return (s - s_start) / (s_end - s_start); };
-            const auto get_t = [&](double s) { return s == s_end ? t_end : t_start + get_p(s) * (t_end - t_start); };
-
-            const double     s_start_clamp = std::clamp(s_start, 0.0, road.length);
-            const double     s_end_clamp = std::clamp(s_end, 0.0, road.length);
-            std::set<double> s_samples;
-            if (s_start_clamp < s_end_clamp) // object can lie entirely beyond road
-                s_samples = RoadSampler(road).get_polyline_s_samples(s_start_clamp, get_t(s_start_clamp), s_end_clamp, get_t(s_end_clamp), eps);
-            s_samples.insert(s_samples.begin(), s_start);
-            s_samples.insert(s_samples.end(), s_end);
-
+            const std::set<double> s_samples = RoadSampler(road).get_polyline_s_samples(s_start, t_start, s_end, t_end, eps);
             for (const double s : s_samples)
             {
-                const double p = get_p(s);
-                const double t_s = get_t(s);
+                const double p = (s - s_start) / (s_end - s_start);
+                const double t_s = s == s_end ? t_end : t_start + p * (t_end - t_start);
                 const double h_s = extrude_as_wall ? zero_height_line_height : height_start + p * (height_end - height_start);
                 const double z_offset_s = z_offset_start + p * (z_offset_end - z_offset_start);
                 const double w_s = width_start + p * (width_end - width_start);
                 const double z_bottom = z_offset_s + std::min(0.0, h_s);
                 const double z_top = z_offset_s + std::max(0.0, h_s);
 
+                // get_xyz can extrapolate linearly past the road ends
                 continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s - 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, true));
                 continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s + 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, true));
                 continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s + 0.5 * w_s, z_top, nullptr, nullptr, nullptr, true));
