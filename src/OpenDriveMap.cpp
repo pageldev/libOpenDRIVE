@@ -586,6 +586,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                 for (const pugi::xml_node roadmark_node : lane_node.children("roadMark"))
                 {
+                    if (const pugi::xml_node sway_node = roadmark_node.child("sway"))
+                        result.errors.push_back({sway_node, "<sway> is not supported"});
+
                     std::optional<RoadMark> roadmark;
                     try
                     {
@@ -906,6 +909,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             }
         }
 
+        if (const pugi::xml_node surface_node = road_node.child("surface"))
+            result.errors.push_back({surface_node, "<surface> is not supported"});
+
         this->id_to_road.emplace(road->id, std::move(*road));
     }
 
@@ -936,6 +942,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             continue;
         }
         junction->xml_offset = junction_node.offset_debug();
+
+        if (const pugi::xml_node surface_node = junction_node.child("surface"))
+            result.errors.push_back({surface_node, "<surface> is not supported"});
 
         for (const pugi::xml_node connection_node : junction_node.children("connection"))
         {
