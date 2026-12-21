@@ -50,29 +50,11 @@ auto& get_parent_or_throw(Node& node)
     return *typed_parent;
 }
 
-template<class K, class V>
-std::set<K> get_map_keys(const std::map<K, V>& input_map)
-{
-    std::set<K> retval;
-    std::transform(input_map.begin(), input_map.end(), std::inserter(retval, retval.end()), [](auto pair) { return pair.first; });
-    return retval;
-}
-
 template<class Map>
 void insert_map_keys_if_in_range(std::set<double>& target_set, const Map& input_map, double lower, double upper)
 {
     for (auto iter = input_map.upper_bound(lower); iter != input_map.end() && iter->first < upper; ++iter)
         target_set.insert(iter->first);
-}
-
-template<template<typename...> class Map, typename K, typename V>
-V try_get_val(const Map<K, V>& m, const K& key, const V& default_val)
-{
-    auto iter = m.find(key);
-    if (iter == m.end())
-        return default_val;
-    else
-        return iter->second;
 }
 
 template<typename Error>
