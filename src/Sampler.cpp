@@ -513,7 +513,20 @@ std::set<double> LaneSampler::get_mandatory_s_samples(double s_start, double s_e
                      s_end,
                      lane_section.s,
                      lane_section_end);
-    return get_lane_mandatory_s_samples(road, lane, inner_lane, s_start, s_end);
+
+    std::set<double> s_samples = get_lane_mandatory_s_samples(road, lane, inner_lane, s_start, s_end);
+
+    // sample both sides of jumps at mandatory breakpoints
+    const double jump_threshold = std::min(eps, 1e-3);
+    for (auto iter = std::next(s_samples.begin()); iter != s_samples.end(); ++iter)
+    {
+        const double before = std::nextafter(*iter, s_start);
+        if (euclDistance(lane.get_border_pt(before, false), lane.get_border_pt(*iter, false)) > jump_threshold ||
+            euclDistance(lane.get_border_pt(before, true), lane.get_border_pt(*iter, true)) > jump_threshold)
+            s_samples.insert(iter, before);
+    }
+
+    return s_samples;
 }
 
 std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end, double t_offset, double eps) const
@@ -521,7 +534,14 @@ std::set<double> LaneSampler::get_border_s_samples(double s_start, double s_end,
     require_or_throw(std::isfinite(t_offset), "t offset must be finite (got {})", t_offset);
 
     std::set<double> samples = get_mandatory_s_samples(s_start, s_end, eps, "lane border");
-    refine_samples(samples, eps, "lane border", [&](double s0, double s1) { return IntervalBounds(road, s0, s1).lane_error(lane, t_offset); });
+
+    const auto border_error = [&](double s0, double s1)
+    {
+        if (std::nextafter(s0, s1) == s1)
+            return 0.0;
+        return IntervalBounds(road, s0, s1).lane_error(lane, t_offset);
+    };
+    refine_samples(samples, eps, "lane border", border_error);
     return samples;
 }
 
@@ -553,16 +573,6 @@ std::vector<double> LaneSampler::get_mesh_t_samples(double s, double t_outer, do
 std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, double eps) const
 {
     std::set<double> s_samples = get_mandatory_s_samples(s_start, s_end, eps, "lane mesh");
-
-    // Sample both sides of jumps at mandatory breakpoints.
-    const double jump_threshold = std::min(eps, 1e-3);
-    for (auto it = std::next(s_samples.begin()); it != s_samples.end(); ++it)
-    {
-        const double before = std::nextafter(*it, s_start);
-        if (euclDistance(lane.get_border_pt(before, false), lane.get_border_pt(*it, false)) > jump_threshold ||
-            euclDistance(lane.get_border_pt(before, true), lane.get_border_pt(*it, true)) > jump_threshold)
-            s_samples.insert(it, before);
-    }
 
     const auto span = [&](double s) { return sub(lane.get_border_pt(s, true), lane.get_border_pt(s, false)); };
     Vec3D      start_span = shaped ? Vec3D{} : span(s_start);
