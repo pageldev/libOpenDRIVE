@@ -86,7 +86,7 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
     // lane height adds an offset in h to the lateral profile (v1.8.1 §11.6.3)
     if (!this->s_to_height_offset.empty())
     {
-        const auto [h_inner, h_outer] = get_height_offset(*this, s_road_clamped);
+        const auto [h_inner, h_outer] = this->get_height_offset(s_road_clamped);
         const double t_inner = this->get_border_t(s_road_clamped, false);
         const double t_outer = this->get_border_t(s_road_clamped, true);
         // default to the outer height for zero-width lanes, where t is the same for both borders
@@ -103,7 +103,7 @@ Vec3D Lane::get_border_pt(double s, bool outer) const
     const Road&        road = get_parent_or_throw<Road>(lane_section);
     const double       t = this->get_border_t(s, outer);
 
-    const auto [h_inner, h_outer] = get_height_offset(*this, s);
+    const auto [h_inner, h_outer] = this->get_height_offset(s);
     const double h = this->level.value_or(false) ? get_lateral_profile_compensation(road, *this, s, t) : road.shape.evaluate(s, t);
     return road.get_xyz(s, t, (outer ? h_outer : h_inner) + h);
 }
@@ -121,6 +121,29 @@ double Lane::get_border_t(double s, bool outer) const
     const std::optional<double> t = border_lane.outer_border.evaluate(s, false);
     require_or_throw(t.has_value() || border_lane.id == 0, "lane {} has no outer border at s {}", border_lane.id, s);
     return t.value_or(0.0);
+}
+
+Vec2D Lane::get_height_offset(double s) const
+{
+    const auto next_iter = this->s_to_height_offset.upper_bound(s); // first element > s
+    if (next_iter == this->s_to_height_offset.begin())              // no records or s before first <height> record
+    {
+        if (next_iter == this->s_to_height_offset.end())
+            return {0.0, 0.0};
+
+        // s before first <height>: ramp up from zero at the lane section start
+        const auto& [s_first, first] = *next_iter;
+        const double p = std::max(0.0, 1 - (s_first - s) / first.s_offset);
+        return {p * first.inner, p * first.outer};
+    }
+
+    const auto& [s_prev, prev] = *std::prev(next_iter);
+    if (next_iter == this->s_to_height_offset.end())
+        return {prev.inner, prev.outer};
+
+    const auto& [s_next, next] = *next_iter;
+    const double p = (s - s_prev) / (s_next - s_prev);
+    return {prev.inner + p * (next.inner - prev.inner), prev.outer + p * (next.outer - prev.outer)};
 }
 
 bool Lane::follows_road_direction() const

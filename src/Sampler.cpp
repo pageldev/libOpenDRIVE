@@ -326,8 +326,8 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
     frame_h_change = euclDistance(h0, h1);
 
     // assumes height is linearly interpolated along s and across the lane
-    const auto [h_inner_start, h_outer_start] = get_height_offset(sampler.lane, s_start);
-    const auto [h_inner_end, h_outer_end] = get_height_offset(sampler.lane, s_end);
+    const auto [h_inner_start, h_outer_start] = sampler.lane.get_height_offset(s_start);
+    const auto [h_inner_end, h_outer_end] = sampler.lane.get_height_offset(s_end);
     h_min = std::min({h_inner_start, h_outer_start, h_inner_end, h_outer_end});
     h_max = std::max({h_inner_start, h_outer_start, h_inner_end, h_outer_end});
     const double dh_start = h_outer_start - h_inner_start;
@@ -369,8 +369,8 @@ double LaneMeshBounds::triangle_error(double t_min, double t_max) const
 
 double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane* inner_lane) const
 {
-    const auto [h_inner_start, h_outer_start] = get_height_offset(lane, s_start);
-    const auto [h_inner_end, h_outer_end] = get_height_offset(lane, s_end);
+    const auto [h_inner_start, h_outer_start] = lane.get_height_offset(s_start);
+    const auto [h_inner_end, h_outer_end] = lane.get_height_offset(s_end);
 
     // consecutive level lanes share the same base border
     const bool             is_level = lane.level.value_or(false);

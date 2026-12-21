@@ -158,6 +158,7 @@ struct Lane : public OdrNode
     Vec3D get_centerline_pt(double s) const;
 
     double get_border_t(double s, bool outer) const;
+    Vec2D  get_height_offset(double s) const; // {inner, outer}, linearly interpolated between <height> records, starting at zero
 
     bool follows_road_direction() const;
 
