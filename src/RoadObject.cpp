@@ -305,16 +305,10 @@ Mesh3D RoadObject::get_mesh(double                    eps,
                 const double z_bottom = z_offset_s + std::min(0.0, h_s);
                 const double z_top = z_offset_s + std::max(0.0, h_s);
 
-                Vec3D offset{0.0, 0.0, 0.0};
-
-                const double s_clamp = std::clamp(s, 0.0, road.length);
-                if (s != s_clamp) // linearly extrapolate past road ends
-                    offset = mut(s - s_clamp, road.ref_line.derivative(s_clamp));
-
-                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s - 0.5 * w_s, z_bottom), offset));
-                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s + 0.5 * w_s, z_bottom), offset));
-                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s + 0.5 * w_s, z_top), offset));
-                continuous_road_obj_mesh.vertices.push_back(add(road.get_xyz(s_clamp, t_s - 0.5 * w_s, z_top), offset));
+                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s - 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, true));
+                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s + 0.5 * w_s, z_bottom, nullptr, nullptr, nullptr, true));
+                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s + 0.5 * w_s, z_top, nullptr, nullptr, nullptr, true));
+                continuous_road_obj_mesh.vertices.push_back(road.get_xyz(s, t_s - 0.5 * w_s, z_top, nullptr, nullptr, nullptr, true));
 
                 const std::array<Vec2D, 4> s_t_coords = {{{s, t_s - 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s + 0.5 * w_s}, {s, t_s - 0.5 * w_s}}};
                 continuous_road_obj_mesh.st_coordinates.insert(continuous_road_obj_mesh.st_coordinates.end(), s_t_coords.begin(), s_t_coords.end());
