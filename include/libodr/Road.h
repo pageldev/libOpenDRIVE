@@ -58,8 +58,18 @@ struct Speed : public OdrNode
 
 struct ShapeProfile
 {
+    struct Slice
+    {
+        double evaluate(double t) const;
+
+        const CubicProfile* first = nullptr;
+        const CubicProfile* second = nullptr;
+        double              weight = 0;
+    };
+
     bool   empty() const;
     bool   add(double s, const CubicPoly& poly);
+    Slice  get_slice(double s) const;
     double evaluate(double s, double t) const;
 
     std::map<double, CubicProfile> stations; // s -> height profile in t

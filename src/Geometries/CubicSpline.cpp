@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -167,17 +169,17 @@ CubicProfile CubicProfile::add(const CubicProfile& other) const
     return out;
 }
 
-std::optional<CubicPoly> CubicProfile::get_poly(double s, bool extrapolate_start) const
+std::optional<CubicPoly> CubicProfile::get_poly(double s, bool extrapolate_start, double* next_s) const
 {
-    if (this->s_to_poly.empty())
-        return std::nullopt;
+    auto next_iter = s_to_poly.upper_bound(s); // first element > s
+    if (extrapolate_start && next_iter == s_to_poly.begin() && next_iter != s_to_poly.end())
+        next_iter++; // first poly also applies before its start
 
-    auto target_poly_iter = this->s_to_poly.upper_bound(s); // first element > s
-    if (target_poly_iter != this->s_to_poly.begin())
-        target_poly_iter--;
-    else if (!extrapolate_start)
+    if (next_s)
+        *next_s = next_iter == s_to_poly.end() ? std::numeric_limits<double>::infinity() : next_iter->first;
+    if (next_iter == s_to_poly.begin())
         return std::nullopt;
-    return target_poly_iter->second;
+    return std::prev(next_iter)->second;
 }
 
 } // namespace odr

@@ -36,7 +36,7 @@ struct CubicProfile
     std::optional<double> evaluate(double s, bool extrapolate_start = true) const;
     std::optional<double> derivative(double s, bool extrapolate_start = true) const;
 
-    std::optional<CubicPoly> get_poly(double s, bool extrapolate_start = true) const;
+    std::optional<CubicPoly> get_poly(double s, bool extrapolate_start = true, double* next_s = nullptr) const;
 
     [[nodiscard]] CubicProfile negate() const;
     [[nodiscard]] CubicProfile add(const CubicProfile& other) const;

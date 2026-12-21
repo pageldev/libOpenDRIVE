@@ -188,16 +188,14 @@ GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, dou
 
 ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, double t_max)
 {
-    const auto& stations = shape.stations;
-    if (stations.empty())
+    const ShapeProfile::Slice slice = shape.get_slice(s);
+    if (!slice.first)
         return {};
 
-    s = std::max(s, stations.begin()->first); // hold the first shape profile back to the road start
-    const auto   next_station_iter = stations.upper_bound(s);
-    const double h0 = shape.evaluate(s, t_min);
+    const double h0 = slice.evaluate(t_min);
     if (t_min == t_max)
         return {h0, h0};
-    const double h1 = shape.evaluate(s, t_max);
+    const double h1 = slice.evaluate(t_max);
     ShapeBounds  bounds;
     bounds.h_min = std::min(h0, h1);
     bounds.h_max = std::max(h0, h1);
@@ -206,36 +204,29 @@ ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, doub
         return bounds; // opposite sides of a step
 
     // between shape stations, use t breakpoints from both
-    const auto& [s0, profile] = *std::prev(next_station_iter);
-    const double weight = next_station_iter == stations.end() ? 0 : (s - s0) / (next_station_iter->first - s0);
-    double       lower = 0;
-    double       upper = 0;
-    double       lo = t_min;
+    double lower = 0;
+    double upper = 0;
+    double lo = t_min;
     while (lo < t_max)
     {
         double     hi = t_max;
         const auto get_poly_and_limit_hi = [&](const CubicProfile& section)
         {
-            const auto& polys = section.s_to_poly;
-            if (polys.empty())
-                return CubicPoly{};
-
-            const auto next_iter = polys.upper_bound(std::max(lo, polys.begin()->first));
-            if (next_iter != polys.end())
-                hi = std::min(hi, next_iter->first);
-            CubicPoly poly = std::prev(next_iter)->second;
+            double    next_t;
+            CubicPoly poly = section.get_poly(lo, true, &next_t).value_or(CubicPoly{});
+            hi = std::min(hi, next_t);
             poly.rebase(lo);
             return poly;
         };
 
-        CubicPoly residual = get_poly_and_limit_hi(profile);
-        if (weight != 0)
+        CubicPoly residual = get_poly_and_limit_hi(*slice.first);
+        if (slice.second)
         {
-            const CubicPoly next = get_poly_and_limit_hi(next_station_iter->second);
-            residual.a += weight * (next.a - residual.a);
-            residual.b += weight * (next.b - residual.b);
-            residual.c += weight * (next.c - residual.c);
-            residual.d += weight * (next.d - residual.d);
+            const CubicPoly next = get_poly_and_limit_hi(*slice.second);
+            residual.a += slice.weight * (next.a - residual.a);
+            residual.b += slice.weight * (next.b - residual.b);
+            residual.c += slice.weight * (next.c - residual.c);
+            residual.d += slice.weight * (next.d - residual.d);
         }
 
         // extrema of shape minus chord include peaks between t breakpoints

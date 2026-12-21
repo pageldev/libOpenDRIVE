@@ -32,6 +32,19 @@ RoadLink::RoadLink(const std::string&          element_id,
 
 Speed::Speed(const std::string& max, const std::string& unit) : max(max), unit(unit) {}
 
+double ShapeProfile::Slice::evaluate(double t) const
+{
+    if (!first)
+        return 0;
+
+    const double h0 = first->evaluate(t, true).value_or(0);
+    if (!second)
+        return h0;
+
+    const double h1 = second->evaluate(t, true).value_or(0);
+    return h0 + weight * (h1 - h0);
+}
+
 bool ShapeProfile::empty() const
 {
     return stations.empty();
@@ -43,21 +56,24 @@ bool ShapeProfile::add(double s, const CubicPoly& poly)
     return stations[s].s_to_poly.insert_or_assign(poly.x_origin, poly).second;
 }
 
-double ShapeProfile::evaluate(double s, double t) const
+ShapeProfile::Slice ShapeProfile::get_slice(double s) const
 {
     if (stations.empty())
-        return 0;
+        return {};
 
     s = std::max(s, stations.begin()->first);       // hold the first shape profile back to the road start
     const auto next_iter = stations.upper_bound(s); // first element > s
     const auto& [s0, profile] = *std::prev(next_iter);
-    const double h0 = profile.evaluate(t, true).value_or(0);
     if (next_iter == stations.end() || s == s0)
-        return h0;
+        return {&profile};
 
     // linearly interpolate between shape stations along s (v1.8.1 §10.5.3)
-    const double h1 = next_iter->second.evaluate(t, true).value_or(0);
-    return h0 + (s - s0) / (next_iter->first - s0) * (h1 - h0);
+    return {&profile, &next_iter->second, (s - s0) / (next_iter->first - s0)};
+}
+
+double ShapeProfile::evaluate(double s, double t) const
+{
+    return get_slice(s).evaluate(t);
 }
 
 Road::Road(const std::string&         id,
