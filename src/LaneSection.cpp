@@ -14,7 +14,7 @@ LaneSection::LaneSection(double s) : s(s)
 
 double LaneSection::get_end() const
 {
-    const Road& road = *get_parent_or_throw<Road>(*this);
+    const Road& road = get_parent_or_throw<Road>(*this);
 
     auto lane_section_iter = road.s_to_lane_section.find(this->s);
     require_or_throw(lane_section_iter != road.s_to_lane_section.end(), "no lane section found for s {}", this->s);

@@ -1248,8 +1248,8 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
         if (dst_lane.follows_road_direction() != dst_want_travel_forward && dst_lane.type != Lane::Type::Bidirectional)
             return;
 
-        const Road&   src_road = *get_parent_or_throw<Road>(src_section);
-        const Road&   dst_road = *get_parent_or_throw<Road>(dst_section);
+        const Road&   src_road = get_parent_or_throw<Road>(src_section);
+        const Road&   dst_road = get_parent_or_throw<Road>(dst_section);
         const LaneKey src_key(src_road.id, src_section.s, src_lane.id);
         const LaneKey dst_key(dst_road.id, dst_section.s, dst_lane.id);
         routing_graph.add_edge(RoutingGraphEdge({src_key, src_s, src_want_travel_forward}, {dst_key, dst_s, dst_want_travel_forward}));
@@ -1257,8 +1257,6 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 
     auto get_linked_s = [](const Road& linked_road, const RoadLink& link) -> std::optional<double>
     {
-        if (linked_road.s_to_lane_section.empty())
-            return std::nullopt;
         if (link.contact_point)
             return *link.contact_point == RoadLink::ContactPoint::Start ? 0.0 : linked_road.length;
         if (!link.element_s)

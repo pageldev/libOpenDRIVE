@@ -54,8 +54,8 @@ RoadMark::RoadMark(double                     s_offset,
 
 Mesh3D RoadMarkLine::get_mesh(double eps, bool enforce_road_bounds) const
 {
-    const RoadMarkType& type_elem = *get_parent_or_throw<RoadMarkType>(*this);
-    const RoadMark&     roadmark = *get_parent_or_throw<RoadMark>(type_elem);
+    const RoadMarkType& type_elem = get_parent_or_throw<RoadMarkType>(*this);
+    const RoadMark&     roadmark = get_parent_or_throw<RoadMark>(type_elem);
 
     double default_width = roadmark.width.value_or(roadmark.weight == RoadMark::Weight::Bold ? RoadMark::BoldWidth : RoadMark::StandardWidth);
     if (type_elem.lines.size() == 1) // v1.8.1 §11.8.1: "sum of all width of <line> elements and spaces in between"
@@ -67,9 +67,9 @@ Mesh3D RoadMarkLine::get_mesh(double eps, bool enforce_road_bounds) const
 
 Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, double width, double space, double eps, bool enforce_road_bounds) const
 {
-    const Lane&        lane = *get_parent_or_throw<Lane>(*this);
-    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(lane);
-    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const Lane&        lane = get_parent_or_throw<Lane>(*this);
+    const LaneSection& lane_section = get_parent_or_throw<LaneSection>(lane);
+    const Road&        road = get_parent_or_throw<Road>(lane_section);
     const double       s_start = lane_section.s + this->s_offset;
 
     // OpenDRIVE Format Specification, Rev. 1.8.1, 11.8 Road markings:
@@ -145,7 +145,7 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
     case Type::BrokenSolid:
     case Type::BrokenBroken:
     {
-        const Lane&  lane = *get_parent_or_throw<Lane>(*this);
+        const Lane&  lane = get_parent_or_throw<Lane>(*this);
         const double inner_t_offset = (lane.id > 0 ? -1 : 1) * (width + StandardWidth) * 0.5; // separate parallel lines by StandardWidth gap
         out_mesh.add_mesh(get_solid_or_broken_mesh(this->type == Type::BrokenSolid || this->type == Type::BrokenBroken, inner_t_offset));
         out_mesh.add_mesh(get_solid_or_broken_mesh(this->type == Type::SolidBroken || this->type == Type::BrokenBroken, -inner_t_offset));

@@ -427,8 +427,8 @@ std::set<double> RoadSampler::get_polyline_s_samples(double s_start, double t_st
 
 LaneSampler::LaneSampler(const Lane& lane) :
     lane(lane),
-    lane_section(*get_parent_or_throw<LaneSection>(lane)),
-    road(*get_parent_or_throw<Road>(lane_section)),
+    lane_section(get_parent_or_throw<LaneSection>(lane)),
+    road(get_parent_or_throw<Road>(lane_section)),
     inner_lane(lane_section.id_to_lane.at(next_towards_zero(lane.id))),
     shaped(!road.shape.empty() && !lane.level.value_or(false))
 {

@@ -63,8 +63,8 @@ Lane::Lane(int id, std::optional<Type> type, std::optional<bool> level) : id(id)
 
 Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extrapolate) const
 {
-    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const LaneSection& lane_section = get_parent_or_throw<LaneSection>(*this);
+    const Road&        road = get_parent_or_throw<Road>(lane_section);
 
     if (!allow_extrapolate)
     {
@@ -99,8 +99,8 @@ Vec3D Lane::get_surface_pt(double s, double t, double h_offset, bool allow_extra
 
 Vec3D Lane::get_border_pt(double s, bool outer) const
 {
-    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const LaneSection& lane_section = get_parent_or_throw<LaneSection>(*this);
+    const Road&        road = get_parent_or_throw<Road>(lane_section);
     const double       t = this->get_border_t(s, outer);
 
     const auto [h_inner, h_outer] = get_height_offset(*this, s);
@@ -115,7 +115,7 @@ Vec3D Lane::get_centerline_pt(double s) const
 
 double Lane::get_border_t(double s, bool outer) const
 {
-    const Lane& border_lane = outer ? *this : get_parent_or_throw<LaneSection>(*this)->id_to_lane.at(next_towards_zero(this->id));
+    const Lane& border_lane = outer ? *this : get_parent_or_throw<LaneSection>(*this).id_to_lane.at(next_towards_zero(this->id));
 
     // widths already extrapolated, lane offset defaults to 0
     const std::optional<double> t = border_lane.outer_border.evaluate(s, false);
@@ -125,8 +125,8 @@ double Lane::get_border_t(double s, bool outer) const
 
 bool Lane::follows_road_direction() const
 {
-    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(*this);
-    const Road&        road = *get_parent_or_throw<Road>(lane_section);
+    const LaneSection& lane_section = get_parent_or_throw<LaneSection>(*this);
+    const Road&        road = get_parent_or_throw<Road>(lane_section);
     const bool         is_rht = road.rule.value_or(Road::TrafficRule::RHT) == Road::TrafficRule::RHT;
     return is_rht ? this->id < 0 : this->id > 0;
 }

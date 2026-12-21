@@ -72,15 +72,14 @@ Road::Road(const std::string&         id,
 
 const LaneSection* Road::get_lane_section(double s, bool prefer_previous_at_boundary) const
 {
-    require_or_throw(!(this->s_to_lane_section.empty()), "road has no lane sections");
+    if (this->s_to_lane_section.empty())
+        return nullptr;
 
     // at boundary use lower_bound (>= s) for the previous section or upper_bound (> s) for the next section
     auto lane_section_iter = prefer_previous_at_boundary ? this->s_to_lane_section.lower_bound(s) : this->s_to_lane_section.upper_bound(s);
     if (lane_section_iter != this->s_to_lane_section.begin())
         lane_section_iter--;
-    require_or_throw(s >= lane_section_iter->first, "s must not be before lane section start {} (got {})", lane_section_iter->first, s);
-
-    return &lane_section_iter->second;
+    return s >= lane_section_iter->first ? &lane_section_iter->second : nullptr;
 }
 
 LaneSection* Road::get_lane_section(double s, bool prefer_previous_at_boundary)
@@ -127,8 +126,9 @@ Vec3D Road::get_surface_pt(double s, double t, double h_offset, bool allow_extra
 {
     const double       s_clamped = std::min(std::max(s, 0.0), this->length);
     const LaneSection* lane_section = this->get_lane_section(s_clamped);
-    const int          lane_id = lane_section->get_lane_id(s_clamped, t);
-    const Lane&        lane = lane_section->id_to_lane.at(lane_id);
+    require_or_throw(lane_section != nullptr, "road has no lane section at s {}", s_clamped);
+    const int   lane_id = lane_section->get_lane_id(s_clamped, t);
+    const Lane& lane = lane_section->id_to_lane.at(lane_id);
     return lane.get_surface_pt(s, t, h_offset, allow_extrapolate);
 }
 

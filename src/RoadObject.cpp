@@ -188,7 +188,7 @@ Mesh3D RoadObject::get_mesh(double                    eps,
                             bool                      extrude_zero_height_lines,
                             std::vector<std::string>* warnings) const
 {
-    const Road& road = *get_parent_or_throw<Road>(*this);
+    const Road& road = get_parent_or_throw<Road>(*this);
 
     std::vector<RoadObjectRepeat> repeats_copy = this->repeats; // make copy to keep method const
     if (repeats_copy.empty() && this->outlines.empty())         // single road object - no repeats or outlines, handle as one repeat

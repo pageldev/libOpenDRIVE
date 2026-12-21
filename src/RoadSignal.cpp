@@ -71,7 +71,7 @@ Mesh3D RoadSignal::get_box(double w, double l, double h)
 Mesh3D RoadSignal::get_mesh(
     double default_width, double default_height, double default_thickness, bool enforce_road_bounds, std::vector<std::string>* warnings) const
 {
-    const Road& road = *get_parent_or_throw<Road>(*this);
+    const Road& road = get_parent_or_throw<Road>(*this);
 
     if (this->height.value_or(0.0) == 0.0 && this->width.value_or(0.0) == 0.0 && warnings)
         warnings->push_back("signal has neither height nor width: using a default sign");

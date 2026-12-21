@@ -40,14 +40,14 @@ inline void require_or_throw(bool ok, fmt::format_string<Args...> fmt, Args&&...
 }
 
 template<typename T, typename Node>
-std::conditional_t<std::is_const_v<Node>, const T, T>* get_parent_or_throw(Node& node)
+auto& get_parent_or_throw(Node& node)
 {
     auto* parent = node.parent();
     require_or_throw(parent != nullptr, "node has no parent");
     using Parent = std::conditional_t<std::is_const_v<Node>, const T, T>;
     Parent* typed_parent = dynamic_cast<Parent*>(parent);
     require_or_throw(typed_parent != nullptr, "node has unexpected parent type");
-    return typed_parent;
+    return *typed_parent;
 }
 
 template<class K, class V>
@@ -129,7 +129,7 @@ inline int next_towards_zero(int value)
 
 inline const Lane& get_inner_non_level_lane(const Lane& lane)
 {
-    const LaneSection& lane_section = *get_parent_or_throw<LaneSection>(lane);
+    const LaneSection& lane_section = get_parent_or_throw<LaneSection>(lane);
 
     int inner_lane_id = next_towards_zero(lane.id);
     while (inner_lane_id != 0 && lane_section.id_to_lane.at(inner_lane_id).level.value_or(false))
