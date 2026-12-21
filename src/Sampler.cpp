@@ -345,8 +345,8 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
         return;
 
     // lane height is linear in the fraction of lane width, which can change along s
-    const CubicPoly inner = sampler.inner_lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
-    const CubicPoly outer = sampler.lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
+    const CubicPoly inner = interval.get_border_poly(sampler.inner_lane);
+    const CubicPoly outer = interval.get_border_poly(sampler.lane);
     const double    d2 = std::max(cubic_bounds(inner, s_start, s_end).d2, cubic_bounds(outer, s_start, s_end).d2);
     CubicPoly       width = outer;
     width.subtract(inner);

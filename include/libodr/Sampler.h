@@ -67,6 +67,7 @@ struct IntervalBounds
     IntervalBounds(const RefLine& ref_line, double s_start, double s_end);
     IntervalBounds(const Road& road, double s_start, double s_end);
 
+    CubicPoly        get_border_poly(const Lane& lane) const;
     DerivativeBounds linear_bounds(double start, double end) const;
     double           curve_error(const DerivativeBounds& offset = {}) const;
     double           lane_error(const Lane& lane, double t_offset, const Lane* inner_lane = nullptr) const;
@@ -78,7 +79,6 @@ struct IntervalBounds
 
 private:
     CubicBounds      profile_bounds(const CubicProfile& profile) const;
-    CubicPoly        get_border_poly(const Lane& lane) const;
     DerivativeBounds lateral_bounds(const CubicPoly& border, double t_offset) const;
 
     const ShapeProfile* shape = nullptr;
