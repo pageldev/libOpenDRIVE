@@ -107,7 +107,6 @@ public:
     std::optional<RoadLink> predecessor;
     std::optional<RoadLink> successor;
 
-    CubicProfile lane_offset;
     CubicProfile superelevation;
     ShapeProfile shape;
     RefLine      ref_line;

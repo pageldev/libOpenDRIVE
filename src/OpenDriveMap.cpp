@@ -324,8 +324,10 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         if (invalid_geometry)
             continue; // discard road
 
+        CubicProfile lane_offset; // only needed during parsing, will shift lane #0 border
+
         std::map<std::string /*x path query*/, CubicProfile&> cubic_profile_fields{
-            {".//elevationProfile//elevation", road->ref_line.elevation_profile}, {".//lanes//laneOffset", road->lane_offset}};
+            {".//elevationProfile//elevation", road->ref_line.elevation_profile}, {".//lanes//laneOffset", lane_offset}};
         if (with_lateral_profile)
         {
             cubic_profile_fields.insert({".//lateralProfile//superelevation", road->superelevation});
@@ -659,7 +661,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 continue;
             }
 
-            id_lane_iter0->second.border = road->lane_offset; // set lane #0 to <offset>
+            id_lane_iter0->second.border = lane_offset; // <laneOffset> shifts the center lane (v1.8.1 §11.4)
             const auto derive_borders_for_side = [&](auto begin_iter, auto end_iter)
             {
                 for (auto iter = begin_iter; iter != end_iter; iter++)
