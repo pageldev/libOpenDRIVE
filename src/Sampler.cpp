@@ -287,7 +287,7 @@ CubicBounds IntervalBounds::profile_bounds(const CubicProfile& profile) const
 
 CubicPoly IntervalBounds::get_border_poly(const Lane& lane) const
 {
-    return lane.outer_border.get_poly(s_mid, false).value_or(CubicPoly{});
+    return lane.border.get_poly(s_mid, false).value_or(CubicPoly{});
 }
 
 DerivativeBounds IntervalBounds::lateral_bounds(const CubicPoly& border, double t_offset) const
@@ -436,13 +436,13 @@ std::set<double> get_lane_mandatory_s_samples(const Road& road, const Lane& lane
 {
     std::set<double> samples = get_road_mandatory_s_samples(road, s_start, s_end);
 
-    insert_map_keys_if_in_range(samples, lane.outer_border.s_to_poly, s_start, s_end);
-    insert_map_keys_if_in_range(samples, inner_lane.outer_border.s_to_poly, s_start, s_end);
+    insert_map_keys_if_in_range(samples, lane.border.s_to_poly, s_start, s_end);
+    insert_map_keys_if_in_range(samples, inner_lane.border.s_to_poly, s_start, s_end);
     insert_map_keys_if_in_range(samples, lane.s_to_height_offset, s_start, s_end);
     if (!road.shape.empty())
     {
         if (lane.level.value_or(false))
-            insert_map_keys_if_in_range(samples, get_inner_non_level_lane(lane).outer_border.s_to_poly, s_start, s_end);
+            insert_map_keys_if_in_range(samples, get_inner_non_level_lane(lane).border.s_to_poly, s_start, s_end);
         insert_map_keys_if_in_range(samples, road.shape.stations, s_start, s_end);
     }
 

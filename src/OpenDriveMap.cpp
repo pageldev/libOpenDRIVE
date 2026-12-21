@@ -455,15 +455,18 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         continue;
                     }
 
-                    // OpenDRIVE Format Specification, Rev. 1.4, 3.3.1 General:
-                    // "The reference line itself is defined as lane zero and must not have a width entry (i.e. its width must always be 0.0)."
-                    if (lane_id == 0 && !width_poly->is_zero())
+                    // v1.8.1 §11.6.1: the center lane must not contain a <width> element
+                    if (lane.id == 0)
                     {
-                        result.errors.push_back({lane_width_node, "width must be 0 for lane 0"});
-                        width_poly->set_zero();
+                        if (!width_poly->is_zero())
+                            result.errors.push_back({lane_width_node, "width must be 0 for lane 0"});
+                        continue;
                     }
 
-                    if (!lane.lane_width.s_to_poly.insert_or_assign(lane_section->s + s_offset, *width_poly).second)
+                    // store signed lane widths until all lanes are collected to derive borders
+                    if (lane.id < 0)
+                        width_poly->negate();
+                    if (!lane.border.s_to_poly.insert_or_assign(lane_section->s + s_offset, *width_poly).second)
                         result.errors.push_back({lane_width_node, "duplicate 'sOffset': replacing previous lane width"});
                 }
 
@@ -656,27 +659,22 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 continue;
             }
 
-            const auto derive_outer_borders_for_side = [&](auto begin_iter, auto end_iter)
+            id_lane_iter0->second.border = road->lane_offset; // set lane #0 to <offset>
+            const auto derive_borders_for_side = [&](auto begin_iter, auto end_iter)
             {
                 for (auto iter = begin_iter; iter != end_iter; iter++)
                 {
-                    Lane&        lane = iter->second;
-                    CubicProfile width = lane.id > 0 ? lane.lane_width : lane.lane_width.negate();
+                    CubicProfile& border = iter->second.border;
+                    auto&         polys = border.s_to_poly;
 
-                    // extrapolate widths to the lane section start before adding the lane offset
-                    auto& polys = width.s_to_poly;
-                    if (!polys.empty())
+                    if (!polys.empty()) // extrapolate the signed width to the section start before adding the inner border
                         polys.try_emplace(lane_section->s, polys.begin()->second);
-                    lane.outer_border = iter == begin_iter ? std::move(width) : std::prev(iter)->second.outer_border.add(width);
+
+                    border = std::prev(iter)->second.border.add(border);
                 }
             };
-            derive_outer_borders_for_side(std::next(id_lane_iter0), lane_section->id_to_lane.end());
-            derive_outer_borders_for_side(std::make_reverse_iterator(id_lane_iter0), lane_section->id_to_lane.rend());
-
-            // OpenDRIVE Format Specification, Rev. 1.4, 3.3.2 Lane Offset:
-            // "... lane 0 may be offset using a cubic polynom"
-            for (auto& id_lane : lane_section->id_to_lane)
-                id_lane.second.outer_border = id_lane.second.outer_border.add(road->lane_offset);
+            derive_borders_for_side(std::next(id_lane_iter0), lane_section->id_to_lane.end());
+            derive_borders_for_side(std::make_reverse_iterator(id_lane_iter0), lane_section->id_to_lane.rend());
 
             if (!road->s_to_lane_section.insert_or_assign(lane_section->s, std::move(*lane_section)).second)
                 result.errors.push_back({lane_section_node, "duplicate 's': replacing previous lane section"});
