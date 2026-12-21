@@ -53,6 +53,71 @@ DerivativeBounds magnitudes(const CubicBounds& value)
     return {std::max(std::abs(value.min), std::abs(value.max)), value.d1, value.d2};
 }
 
+CubicBounds cubic_bounds(const CubicPoly& poly, double x_start, double x_end)
+{
+    const double a = poly.a, b = poly.b, c = poly.c, d = poly.d;
+    CubicBounds  out;
+
+    const double dx_start = x_start - poly.x_origin;
+    const double dx_end = x_end - poly.x_origin;
+    const auto   evaluate_local = [&](double dx) { return a + dx * (b + dx * (c + dx * d)); };
+    const auto   derivative_local = [&](double dx) { return b + dx * (2 * c + 3 * dx * d); };
+
+    out.min = out.max = evaluate_local(dx_start);
+    out.x_min = out.x_max = x_start;
+    const auto include = [&](double dx)
+    {
+        if (dx <= dx_start || dx > dx_end)
+            return;
+        const double value = evaluate_local(dx);
+        if (value < out.min)
+        {
+            out.min = value;
+            out.x_min = poly.x_origin + dx;
+        }
+        if (value > out.max)
+        {
+            out.max = value;
+            out.x_max = poly.x_origin + dx;
+        }
+    };
+    include(dx_end);
+
+    if (d != 0) // quadratic derivative
+    {
+        const double discriminant = c * c - 3 * b * d;
+        if (discriminant >= 0) // internal extrema may exceed the endpoint bounds
+        {
+            // avoid cancellation in the smaller root when the cubic is nearly quadratic
+            const double q = -c - std::copysign(std::sqrt(discriminant), c);
+            include(q / (3 * d));
+            if (q != 0)
+                include(b / q);
+        }
+    }
+    else if (c != 0) // d == 0, c != 0 -> linear derivative
+        include(-b / (2 * c));
+
+    out.d1_min = std::min(derivative_local(dx_start), derivative_local(dx_end));
+    out.d1_max = std::max(derivative_local(dx_start), derivative_local(dx_end));
+    if (d != 0)
+    {
+        const double dx = -c / (3 * d);
+        if (dx > dx_start && dx < dx_end)
+        {
+            const double value = derivative_local(dx);
+            out.d1_min = std::min(out.d1_min, value);
+            out.d1_max = std::max(out.d1_max, value);
+        }
+    }
+
+    out.d1 = std::max(std::abs(out.d1_min), std::abs(out.d1_max));
+    out.d2 = std::max(std::abs(2 * c + 6 * d * dx_start), std::abs(2 * c + 6 * d * dx_end));
+    out.d3 = std::abs(6 * d);
+
+    return out;
+}
+
 GeometryBounds cubic_bezier_bounds(const CubicBezier2D& bezier, double geometry_s, double s_start, double s_end)
 {
     GeometryBounds bounds;
@@ -74,8 +139,8 @@ GeometryBounds cubic_bezier_bounds(const CubicBezier2D& bezier, double geometry_
     }
 
     const auto [a, b, c, d] = CubicBezier2D::get_coefficients(bezier.control_points);
-    const CubicBounds u = CubicPoly(a[0], b[0], c[0], d[0]).bounds(t_start, t_end);
-    const CubicBounds v = CubicPoly(a[1], b[1], c[1], d[1]).bounds(t_start, t_end);
+    const CubicBounds u = cubic_bounds(CubicPoly(a[0], b[0], c[0], d[0]), t_start, t_end);
+    const CubicBounds v = cubic_bounds(CubicPoly(a[1], b[1], c[1], d[1]), t_start, t_end);
 
     // distance from the origin to the bounding box of (u', v')
     bounds.speed_lower = std::hypot(std::clamp(0.0, u.d1_min, u.d1_max), std::clamp(0.0, v.d1_min, v.d1_max));
@@ -176,7 +241,7 @@ ShapeBounds shape_bounds(const ShapeProfile& shape, double s, double t_min, doub
         // extrema of shape minus chord include peaks between t breakpoints
         residual.a -= h0 + (lo - t_min) * bounds.chord_slope;
         residual.b -= bounds.chord_slope;
-        const CubicBounds extrema = residual.bounds(lo, hi);
+        const CubicBounds extrema = cubic_bounds(residual, lo, hi);
         if (std::max(-extrema.min, extrema.max) > std::max(-lower, upper))
             bounds.t_split = -extrema.min > extrema.max ? extrema.x_min : extrema.x_max;
         lower = std::min(lower, extrema.min);
@@ -226,7 +291,7 @@ IntervalBounds::IntervalBounds(const Road& road, double s_start, double s_end) :
 CubicBounds IntervalBounds::profile_bounds(const CubicProfile& profile) const
 {
     const std::optional<CubicPoly> poly = profile.get_poly(s_mid, true);
-    return poly ? poly->bounds(s_start, s_end) : CubicBounds{};
+    return poly ? cubic_bounds(*poly, s_start, s_end) : CubicBounds{};
 }
 
 CubicPoly IntervalBounds::get_border_poly(const Lane& lane) const
@@ -236,7 +301,7 @@ CubicPoly IntervalBounds::get_border_poly(const Lane& lane) const
 
 DerivativeBounds IntervalBounds::lateral_bounds(const CubicPoly& border, double t_offset) const
 {
-    CubicBounds bounds = border.bounds(s_start, s_end);
+    CubicBounds bounds = cubic_bounds(border, s_start, s_end);
     bounds.min += t_offset;
     bounds.max += t_offset;
     return magnitudes(bounds);
@@ -282,12 +347,12 @@ LaneMeshBounds::LaneMeshBounds(const LaneSampler& sampler, double s_start, doubl
     // lane height is linear in the fraction of lane width, which can change along s
     const CubicPoly inner = sampler.inner_lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
     const CubicPoly outer = sampler.lane.outer_border.get_poly(interval.s_mid, false).value_or(CubicPoly{});
-    const double    d2 = std::max(inner.bounds(s_start, s_end).d2, outer.bounds(s_start, s_end).d2);
+    const double    d2 = std::max(cubic_bounds(inner, s_start, s_end).d2, cubic_bounds(outer, s_start, s_end).d2);
     CubicPoly       width = outer;
     width.subtract(inner);
     const double      dw = width.evaluate(s_end) - width.evaluate(s_start);
     const double      drift = 0.125 * interval.length * interval.length * d2 + 0.25 * std::abs(dw);
-    const CubicBounds width_bounds = width.bounds(s_start, s_end);
+    const CubicBounds width_bounds = cubic_bounds(width, s_start, s_end);
     const double      min_width = std::max(width_bounds.min, -width_bounds.max);
     if (min_width > 0)
         height_error += drift * std::max(std::abs(dh_start), std::abs(dh_end)) / min_width;
@@ -332,7 +397,7 @@ double IntervalBounds::lane_error(const Lane& lane, double t_offset, const Lane*
                 shape_border.a += t_offset;
             h_start += shape->evaluate(s_start, shape_border.evaluate(s_start));
             h_end += shape->evaluate(s_end, shape_border.evaluate(s_end));
-            const CubicBounds t = shape_border.bounds(s_start, s_end);
+            const CubicBounds t = cubic_bounds(shape_border, s_start, s_end);
             const ShapeBounds start = shape_bounds(*shape, s_start, t.min, t.max);
             const ShapeBounds end = shape_bounds(*shape, s_end, t.min, t.max);
             shape_bound = shape_interpolation_error(start, end, t.max - t.min, 0.125 * length * length * t.d2);

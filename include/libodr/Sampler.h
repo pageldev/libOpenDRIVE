@@ -26,6 +26,19 @@ struct DerivativeBounds
     double d2 = 0;
 };
 
+struct CubicBounds
+{
+    double min = 0;
+    double max = 0;
+    double d1_min = 0; // signed
+    double d1_max = 0;
+    double d1 = 0;
+    double d2 = 0;
+    double d3 = 0;
+    double x_min = 0;
+    double x_max = 0;
+};
+
 struct GeometryBounds
 {
     double position_d1 = 1;
@@ -98,6 +111,7 @@ DerivativeBounds product(const DerivativeBounds& lhs, const DerivativeBounds& rh
 DerivativeBounds sum(const DerivativeBounds& lhs, const DerivativeBounds& rhs);
 DerivativeBounds magnitudes(const CubicBounds& value);
 
+CubicBounds    cubic_bounds(const CubicPoly& poly, double x_start, double x_end);
 GeometryBounds cubic_bezier_bounds(const CubicBezier<double, 2>& bezier, double geometry_s, double s_start, double s_end);
 GeometryBounds geometry_bounds(const RoadGeometry& geometry, double s_start, double s_end);
 ShapeBounds    shape_bounds(const ShapeProfile& shape, double s, double t_min, double t_max);
