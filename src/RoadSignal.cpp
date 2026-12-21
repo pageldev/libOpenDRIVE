@@ -73,7 +73,7 @@ Mesh3D RoadSignal::get_mesh(
 {
     const Road& road = get_parent_or_throw<Road>(*this);
 
-    if (this->height.value_or(0.0) == 0.0 && this->width.value_or(0.0) == 0.0 && warnings)
+    if (!this->height && !this->width && warnings)
         warnings->push_back("signal has neither height nor width: using a default sign");
 
     const Mat3D  rot_mat = EulerAnglesToMatrix<double>(this->roll.value_or(0), this->pitch.value_or(0), this->hOffset.value_or(0));
