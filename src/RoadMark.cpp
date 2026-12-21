@@ -54,18 +54,26 @@ RoadMark::RoadMark(double                     s_offset,
 
 Mesh3D RoadMarkLine::get_mesh(double eps, bool enforce_road_bounds) const
 {
-    const RoadMarkType& type_elem = get_parent_or_throw<RoadMarkType>(*this);
-    const RoadMark&     roadmark = get_parent_or_throw<RoadMark>(type_elem);
+    const OdrNode&  group = get_parent_or_throw<OdrNode>(*this);
+    const RoadMark& roadmark = get_parent_or_throw<RoadMark>(group);
 
     double default_width = roadmark.width.value_or(roadmark.weight == RoadMark::Weight::Bold ? RoadMark::BoldWidth : RoadMark::StandardWidth);
-    if (type_elem.lines.size() == 1) // v1.8.1 §11.8.1: "sum of all width of <line> elements and spaces in between"
-        default_width = type_elem.width.value_or(default_width);
+    const RoadMarkType* roadmark_type = dynamic_cast<const RoadMarkType*>(&group);
+    if (roadmark_type && roadmark_type->lines.size() == 1) // v1.8.1 §11.8.1: "sum of all width of <line> elements and spaces in between"
+        default_width = roadmark_type->width.value_or(default_width);
 
-    return roadmark.get_line_mesh(
-        this->s_offset, this->t_offset, this->length, this->width.value_or(default_width), this->space.value_or(0), eps, enforce_road_bounds);
+    return roadmark.get_line_mesh(this->s_offset,
+                                  this->t_offset,
+                                  this->length,
+                                  this->width.value_or(default_width),
+                                  this->space.value_or(0),
+                                  eps,
+                                  roadmark_type != nullptr,
+                                  enforce_road_bounds);
 }
 
-Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, double width, double space, double eps, bool enforce_road_bounds) const
+Mesh3D RoadMark::get_line_mesh(
+    double s_offset, double t_offset, double length, double width, double space, double eps, bool repeat, bool enforce_road_bounds) const
 {
     const Lane&        lane = get_parent_or_throw<Lane>(*this);
     const LaneSection& lane_section = get_parent_or_throw<LaneSection>(lane);
@@ -82,15 +90,16 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
 
     const double h_offset = this->height.value_or(0);
 
-    Mesh3D out_mesh;
-    for (double s_single_mark = s_start + s_offs; s_single_mark < s_end; s_single_mark += (length + space))
+    Mesh3D     out_mesh;
+    const bool continuous = repeat && is_zero(space);
+    for (double s_single_mark = s_start + s_offset; s_single_mark < s_end; s_single_mark += length + space)
     {
-        const double           s_end_single_mark = is_zero(space) ? s_end : std::min(s_end, s_single_mark + length);
+        const double           s_end_single_mark = continuous ? s_end : std::min(s_end, s_single_mark + length);
         const std::size_t      idx_start = out_mesh.vertices.size();
-        const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offs, eps);
+        const std::set<double> s_samples = LaneSampler(lane).get_border_s_samples(s_single_mark, s_end_single_mark, t_offset, eps);
         for (const double s : s_samples)
         {
-            const double t_center = lane.get_border_t(s, true) + t_offs;
+            const double t_center = lane.get_border_t(s, true) + t_offset;
             const double h = lane.get_height_offset(s)[1] + h_offset; // take lane <height> at outer border
             for (const double t : {t_center + 0.5 * width, t_center - 0.5 * width})
             {
@@ -106,7 +115,7 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
             out_mesh.indices.insert(out_mesh.indices.end(), indices_patch.begin(), indices_patch.end());
         }
 
-        if (is_zero(space))
+        if (!repeat || continuous)
             break;
     }
 
@@ -116,10 +125,14 @@ Mesh3D RoadMark::get_line_mesh(double s_offs, double t_offs, double length, doub
 Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
 {
     Mesh3D out_mesh;
-    if (this->type_elem && !this->type_elem->lines.empty())
+    if ((this->type_elem && !this->type_elem->lines.empty()) || (this->explicit_elem && !this->explicit_elem->lines.empty()))
     {
-        for (const RoadMarkLine& line : this->type_elem->lines)
-            out_mesh.add_mesh(line.get_mesh(eps, enforce_road_bounds));
+        if (this->type_elem)
+            for (const RoadMarkLine& line : this->type_elem->lines)
+                out_mesh.add_mesh(line.get_mesh(eps, enforce_road_bounds));
+        if (this->explicit_elem)
+            for (const RoadMarkLine& line : this->explicit_elem->lines)
+                out_mesh.add_mesh(line.get_mesh(eps, enforce_road_bounds));
         return out_mesh;
     }
 
@@ -129,8 +142,8 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
 
     const auto get_solid_or_broken_mesh = [&](bool broken, double t_offset)
     {
-        return broken ? this->get_line_mesh(0, t_offset, 4, width, 8, eps, enforce_road_bounds) // RAL 2012: 4m dashes, 8m gap for EKL2
-                      : this->get_line_mesh(0, t_offset, 1, width, 0, eps, enforce_road_bounds);
+        return broken ? this->get_line_mesh(0, t_offset, 4, width, 8, eps, true, enforce_road_bounds) // RAL 2012: 4m dashes, 8m gap for EKL2
+                      : this->get_line_mesh(0, t_offset, 1, width, 0, eps, true, enforce_road_bounds);
     };
 
     switch (*this->type)
@@ -152,7 +165,7 @@ Mesh3D RoadMark::get_mesh(double eps, bool enforce_road_bounds) const
         return out_mesh;
     }
     case Type::BottsDots:
-        return this->get_line_mesh(0, 0, width, width, 1, eps, enforce_road_bounds); // approximate with square patches with 1m gap
+        return this->get_line_mesh(0, 0, width, width, 1, eps, true, enforce_road_bounds); // approximate with square patches with 1m gap
     case Type::Grass:
     case Type::Curb:
     case Type::Custom:

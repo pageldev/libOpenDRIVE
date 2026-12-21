@@ -21,6 +21,11 @@ struct RoadMarkType : public OdrNode
     std::vector<RoadMarkLine> lines;
 };
 
+struct RoadMarkExplicit : public OdrNode
+{
+    std::vector<RoadMarkLine> lines;
+};
+
 struct RoadMark : public OdrNode
 {
     enum class Color
@@ -76,7 +81,10 @@ struct RoadMark : public OdrNode
              std::optional<LaneChange>  lane_change = std::nullopt);
 
     Mesh3D get_mesh(double eps, bool enforce_road_bounds = false) const;
-    Mesh3D get_line_mesh(double s_offs, double t_offs, double length, double width, double space, double eps, bool enforce_road_bounds = false) const;
+
+    // helper: generates a single line or a repeating line pattern
+    Mesh3D get_line_mesh(
+        double s_offset, double t_offset, double length, double width, double space, double eps, bool repeat, bool enforce_road_bounds = false) const;
 
     static constexpr double StandardWidth = 0.12;
     static constexpr double BoldWidth = 0.25;
@@ -92,7 +100,8 @@ struct RoadMark : public OdrNode
     std::optional<std::string> material;
     std::optional<LaneChange>  lane_change;
 
-    std::optional<RoadMarkType> type_elem;
+    std::optional<RoadMarkType>     type_elem;
+    std::optional<RoadMarkExplicit> explicit_elem;
 };
 
 struct RoadMarkLine : public OdrNode

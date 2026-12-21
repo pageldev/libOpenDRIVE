@@ -605,49 +605,49 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     }
                     roadmark->xml_offset = roadmark_node.offset_debug();
 
-                    if (const pugi::xml_node roadmark_type_node = roadmark_node.child("type"))
+                    const auto parse_roadmark_lines = [&](const pugi::xml_node group_node, auto& group)
                     {
-                        std::optional<RoadMarkType> roadmark_type;
+                        group.xml_offset = group_node.offset_debug();
+                        constexpr bool is_explicit = std::is_same_v<decltype(group), RoadMarkExplicit&>;
+                        for (const pugi::xml_node line_node : group_node.children("line"))
+                        {
+                            try
+                            {
+                                RoadMarkLine& line =
+                                    group.lines.emplace_back(try_get_attribute<double>(line_node, "sOffset").value_or(NAN),
+                                                             try_get_attribute<double>(line_node, "tOffset").value_or(NAN),
+                                                             try_get_attribute<double>(line_node, "length").value_or(NAN),
+                                                             try_get_attribute<double>(line_node, "width", treat_value_zero_as_missing),
+                                                             is_explicit ? std::nullopt : try_get_attribute<double>(line_node, "space"),
+                                                             is_explicit ? std::nullopt : try_get_enum<RoadMark::Color>(line_node, "color"),
+                                                             try_get_enum<RoadMarkLine::Rule>(line_node, "rule", true));
+                                line.xml_offset = line_node.offset_debug();
+                            }
+                            catch (const std::exception& ex)
+                            {
+                                result.errors.push_back({line_node, ex.what()});
+                            }
+                        }
+                    };
+
+                    if (const pugi::xml_node type_node = roadmark_node.child("type"))
+                    {
                         try
                         {
-                            roadmark_type.emplace(roadmark_type_node.attribute("name").as_string(""),
-                                                  try_get_attribute<double>(roadmark_type_node, "width", treat_value_zero_as_missing));
+                            roadmark->type_elem.emplace(type_node.attribute("name").as_string(""),
+                                                        try_get_attribute<double>(type_node, "width", treat_value_zero_as_missing));
+                            parse_roadmark_lines(type_node, *roadmark->type_elem);
                         }
                         catch (const std::exception& ex)
                         {
-                            result.errors.push_back({roadmark_type_node, ex.what()});
-                        }
-
-                        if (roadmark_type)
-                        {
-                            roadmark_type->xml_offset = roadmark_type_node.offset_debug();
-                            for (const pugi::xml_node roadmarks_line_node : roadmark_type_node.children("line"))
-                            {
-                                std::optional<RoadMarkLine> roadmark_line;
-                                try
-                                {
-                                    roadmark_line.emplace(try_get_attribute<double>(roadmarks_line_node, "sOffset").value_or(NAN),
-                                                          try_get_attribute<double>(roadmarks_line_node, "tOffset").value_or(NAN),
-                                                          try_get_attribute<double>(roadmarks_line_node, "length").value_or(NAN),
-                                                          try_get_attribute<double>(roadmarks_line_node, "width", treat_value_zero_as_missing),
-                                                          try_get_attribute<double>(roadmarks_line_node, "space"),
-                                                          try_get_enum<RoadMark::Color>(roadmarks_line_node, "color"),
-                                                          try_get_enum<RoadMarkLine::Rule>(roadmarks_line_node, "rule", true));
-                                }
-                                catch (const std::exception& ex)
-                                {
-                                    result.errors.push_back({roadmarks_line_node, ex.what()});
-                                    continue;
-                                }
-                                roadmark_line->xml_offset = roadmarks_line_node.offset_debug();
-
-                                roadmark_type->lines.emplace_back(std::move(*roadmark_line));
-                            }
-                            roadmark->type_elem = roadmark_type;
+                            result.errors.push_back({type_node, ex.what()});
                         }
                     }
+                    if (const pugi::xml_node explicit_node = roadmark_node.child("explicit"))
+                        parse_roadmark_lines(explicit_node, roadmark->explicit_elem.emplace());
 
-                    if (!roadmark->type && (!roadmark->type_elem || roadmark->type_elem->lines.empty()))
+                    if (!roadmark->type && (!roadmark->type_elem || roadmark->type_elem->lines.empty()) &&
+                        (!roadmark->explicit_elem || roadmark->explicit_elem->lines.empty()))
                     {
                         result.errors.push_back({roadmark_node, "road mark requires a type or detailed line definitions"});
                         continue;
@@ -1141,12 +1141,18 @@ void OpenDriveMap::set_node_parents()
                 for (auto& [_, road_mark] : lane.s_to_road_mark)
                 {
                     road_mark.set_parent(&lane);
-                    if (!road_mark.type_elem)
-                        continue;
-                    RoadMarkType& road_mark_type = *road_mark.type_elem;
-                    road_mark_type.set_parent(&road_mark);
-                    for (RoadMarkLine& line : road_mark_type.lines)
-                        line.set_parent(&road_mark_type);
+                    if (road_mark.type_elem)
+                    {
+                        road_mark.type_elem->set_parent(&road_mark);
+                        for (RoadMarkLine& line : road_mark.type_elem->lines)
+                            line.set_parent(&*road_mark.type_elem);
+                    }
+                    if (road_mark.explicit_elem)
+                    {
+                        road_mark.explicit_elem->set_parent(&road_mark);
+                        for (RoadMarkLine& line : road_mark.explicit_elem->lines)
+                            line.set_parent(&*road_mark.explicit_elem);
+                    }
                 }
             }
         }
