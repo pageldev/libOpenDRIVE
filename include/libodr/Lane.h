@@ -171,7 +171,7 @@ struct Lane : public OdrNode
     std::optional<int>  predecessor;
     std::optional<int>  successor;
 
-    CubicProfile border; // derived from lane widths and lane offset
+    CubicProfile border;
 
     std::map<double, HeightOffset>    s_to_height_offset;
     std::map<double, LaneMaterial>    s_to_material;

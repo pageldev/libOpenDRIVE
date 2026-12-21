@@ -28,6 +28,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -361,7 +362,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 const pugi::xml_node node = xnode.node();
                 const double         s = try_get_attribute<double>(node, "s").value_or(NAN);
 
-                std::optional<CubicPoly> cubic_poly;
+                CubicPoly cubic_poly;
                 try
                 {
                     require_or_throw(s >= 0, "s must be greater than or equal to 0 (got {})", s);
@@ -374,7 +375,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     continue;
                 }
 
-                if (!cubic_profile.s_to_poly.insert_or_assign(s, *cubic_poly).second)
+                if (!cubic_profile.s_to_poly.insert_or_assign(s, cubic_poly).second)
                     result.errors.push_back({node, fmt::format("duplicate 's': replacing previous <{}>", node.name())});
             }
         }
@@ -410,6 +411,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             }
             lane_section->xml_offset = lane_section_node.offset_debug();
 
+            std::set<int> lane_ids_using_border;
             for (const pugi::xpath_node lane_xpath_node : lane_section_node.select_nodes(".//lane"))
             {
                 const pugi::xml_node     lane_node = lane_xpath_node.node();
@@ -419,40 +421,52 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     result.errors.push_back({lane_node, "required attribute 'id' is missing"});
                     continue;
                 }
-                if (lane_section->id_to_lane.find(*lane_id) != lane_section->id_to_lane.end())
+
+                const auto [lane_iter, inserted] = lane_section->id_to_lane.try_emplace(
+                    *lane_id, *lane_id, try_get_enum<Lane::Type>(lane_node, "type"), try_get_attribute<bool>(lane_node, "level"));
+                if (!inserted)
                 {
                     result.errors.push_back({lane_node, "attribute 'id' has a duplicate value"});
                     continue;
                 }
 
-                if (const pugi::xml_node border_node = lane_node.child("border"))
-                    result.errors.push_back({border_node, "<border> is not supported"});
                 if (const pugi::xml_node visibility_node = lane_node.child("visibility"))
                     result.errors.push_back({visibility_node, "<visibility> is not supported"});
 
-                Lane& lane =
-                    lane_section->id_to_lane
-                        .emplace(*lane_id, Lane(*lane_id, try_get_enum<Lane::Type>(lane_node, "type"), try_get_attribute<bool>(lane_node, "level")))
-                        .first->second;
+                Lane& lane = lane_iter->second;
                 lane.xml_offset = lane_node.offset_debug();
 
                 const pugi::xml_node lane_link_node = lane_node.child("link");
                 lane.predecessor = try_get_attribute<int>(lane_link_node.child("predecessor"), "id");
                 lane.successor = try_get_attribute<int>(lane_link_node.child("successor"), "id");
 
-                for (const pugi::xml_node lane_width_node : lane_node.children("width"))
+                // v1.8.1 §11.6.2: a border gives the signed outer t directly; width takes precedence.
+                const pugi::xml_node border_node = lane.id == 0 ? pugi::xml_node{} : lane_node.child("border");
+                const bool           use_border = border_node && !lane_node.child("width");
+                if (border_node)
                 {
-                    const double s_offset = try_get_attribute<double>(lane_width_node, "sOffset").value_or(NAN);
+                    if (use_border)
+                        lane_ids_using_border.insert(lane.id);
+                    else
+                        result.errors.push_back({border_node, "lane has both <width> and <border>, using <width>"});
+                    if (!lane_offset.s_to_poly.empty())
+                        result.errors.push_back({border_node, "<border> must not be used with <laneOffset>"});
+                }
 
-                    std::optional<CubicPoly> width_poly;
+                for (const pugi::xml_node node : lane_node.children(use_border ? "border" : "width"))
+                {
+                    const double s_offset = try_get_attribute<double>(node, "sOffset").value_or(NAN);
+                    const double s = lane_section->s + s_offset;
+
+                    CubicPoly poly;
                     try
                     {
                         require_or_throw(s_offset >= 0, "sOffset must be greater than or equal to 0 (got {})", s_offset);
-                        width_poly = parse_cubic_poly(lane_width_node, lane_section->s + s_offset);
+                        poly = parse_cubic_poly(node, s);
                     }
                     catch (const std::exception& ex)
                     {
-                        result.errors.push_back({lane_width_node, ex.what()});
+                        result.errors.push_back({node, ex.what()});
                         invalid_lane_section = true;
                         continue;
                     }
@@ -460,16 +474,15 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     // v1.8.1 §11.6.1: the center lane must not contain a <width> element
                     if (lane.id == 0)
                     {
-                        if (!width_poly->is_zero())
-                            result.errors.push_back({lane_width_node, "width must be 0 for lane 0"});
+                        if (!poly.is_zero())
+                            result.errors.push_back({node, "width must be 0 for lane 0"});
                         continue;
                     }
 
-                    // store signed lane widths until all lanes are collected to derive borders
-                    if (lane.id < 0)
-                        width_poly->negate();
-                    if (!lane.border.s_to_poly.insert_or_assign(lane_section->s + s_offset, *width_poly).second)
-                        result.errors.push_back({lane_width_node, "duplicate 'sOffset': replacing previous lane width"});
+                    if (!use_border && lane.id < 0)
+                        poly.negate();
+                    if (!lane.border.s_to_poly.insert_or_assign(s, poly).second)
+                        result.errors.push_back({node, fmt::format("duplicate 'sOffset': replacing previous lane {}", node.name())});
                 }
 
                 if (with_lane_height)
@@ -652,7 +665,6 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 continue;
             }
 
-            // derive lane borders from lane widths
             const auto id_lane_iter0 = lane_section->id_to_lane.find(0);
             if (id_lane_iter0 == lane_section->id_to_lane.end())
             {
@@ -662,6 +674,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
             }
 
             id_lane_iter0->second.border = lane_offset; // <laneOffset> shifts the center lane (v1.8.1 §11.4)
+
+            // derive lane borders from <width> and <border> records
             const auto derive_borders_for_side = [&](auto begin_iter, auto end_iter)
             {
                 for (auto iter = begin_iter; iter != end_iter; iter++)
@@ -669,10 +683,11 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     CubicProfile& border = iter->second.border;
                     auto&         polys = border.s_to_poly;
 
-                    if (!polys.empty()) // extrapolate the signed width to the section start before adding the inner border
+                    if (!polys.empty()) // extrapolate the first width or border to the section start
                         polys.try_emplace(lane_section->s, polys.begin()->second);
 
-                    border = std::prev(iter)->second.border.add(border);
+                    if (!lane_ids_using_border.count(iter->first)) // using <width>
+                        border = std::prev(iter)->second.border.add(border);
                 }
             };
             derive_borders_for_side(std::next(id_lane_iter0), lane_section->id_to_lane.end());

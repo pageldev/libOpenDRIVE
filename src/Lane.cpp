@@ -117,7 +117,6 @@ double Lane::get_border_t(double s, bool outer) const
 {
     const Lane& border_lane = outer ? *this : get_parent_or_throw<LaneSection>(*this).id_to_lane.at(next_towards_zero(this->id));
 
-    // widths already extrapolated, lane offset defaults to 0
     const std::optional<double> t = border_lane.border.evaluate(s, false);
     require_or_throw(t.has_value() || border_lane.id == 0, "lane {} has no outer border at s {}", border_lane.id, s);
     return t.value_or(0.0);
