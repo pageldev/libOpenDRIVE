@@ -65,7 +65,8 @@ struct LaneAccess : public OdrNode
         Simulator,
         Taxi,
         ThroughTraffic,
-        Truck
+        Truck,
+        Trucks
     };
 
     enum class Rule
