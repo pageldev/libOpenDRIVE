@@ -79,6 +79,58 @@ struct ObjectReference : public OdrNode
     std::vector<Validity> validities;
 };
 
+struct Bridge : public OdrNode
+{
+    enum class Type
+    {
+        Brick,
+        Concrete,
+        Steel,
+        Wood
+    };
+
+    Bridge(const std::string& id, double s, double length, std::optional<Type> type = std::nullopt, std::optional<std::string> name = std::nullopt);
+
+    std::string id;
+
+    double s;
+    double length;
+
+    std::optional<Type>        type;
+    std::optional<std::string> name;
+
+    std::vector<Validity> validities;
+};
+
+struct Tunnel : public OdrNode
+{
+    enum class Type
+    {
+        Standard,
+        Underpass
+    };
+
+    Tunnel(const std::string&         id,
+           double                     s,
+           double                     length,
+           std::optional<Type>        type = std::nullopt,
+           std::optional<std::string> name = std::nullopt,
+           std::optional<double>      lighting = std::nullopt,
+           std::optional<double>      daylight = std::nullopt);
+
+    std::string id;
+
+    double s;
+    double length;
+
+    std::optional<Type>        type;
+    std::optional<std::string> name;
+    std::optional<double>      lighting;
+    std::optional<double>      daylight;
+
+    std::vector<Validity> validities;
+};
+
 struct SignalReference : public OdrNode
 {
     SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation);
@@ -152,6 +204,8 @@ public:
     std::map<double, Speed>           s_to_speed;
     std::map<std::string, RoadObject> id_to_object;
     std::vector<ObjectReference>      object_references;
+    std::vector<Bridge>               bridges;
+    std::vector<Tunnel>               tunnels;
     std::map<std::string, RoadSignal> id_to_signal;
     std::vector<SignalReference>      signal_references;
 };

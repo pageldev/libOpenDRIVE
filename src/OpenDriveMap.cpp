@@ -856,7 +856,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 try
                 {
                     ObjectReference& object_reference =
-                        road->object_references.emplace_back(object_ref_node.attribute("id").value(),
+                        road->object_references.emplace_back(object_ref_node.attribute("id").as_string(""),
                                                              try_get_attribute<double>(object_ref_node, "s").value_or(NAN),
                                                              try_get_attribute<double>(object_ref_node, "t").value_or(NAN),
                                                              try_get_orientation(object_ref_node, "orientation"),
@@ -868,6 +868,44 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 catch (const std::exception& ex)
                 {
                     result.errors.push_back({object_ref_node, ex.what()});
+                }
+            }
+
+            for (const pugi::xml_node bridge_node : objects_node.children("bridge"))
+            {
+                try
+                {
+                    Bridge& bridge = road->bridges.emplace_back(bridge_node.attribute("id").as_string(""),
+                                                                try_get_attribute<double>(bridge_node, "s").value_or(NAN),
+                                                                try_get_attribute<double>(bridge_node, "length").value_or(NAN),
+                                                                try_get_enum<Bridge::Type>(bridge_node, "type"),
+                                                                try_get_attribute<std::string>(bridge_node, "name"));
+                    bridge.xml_offset = bridge_node.offset_debug();
+                    parse_validities(bridge_node, bridge.validities);
+                }
+                catch (const std::exception& ex)
+                {
+                    result.errors.push_back({bridge_node, ex.what()});
+                }
+            }
+
+            for (const pugi::xml_node tunnel_node : objects_node.children("tunnel"))
+            {
+                try
+                {
+                    Tunnel& tunnel = road->tunnels.emplace_back(tunnel_node.attribute("id").as_string(""),
+                                                                try_get_attribute<double>(tunnel_node, "s").value_or(NAN),
+                                                                try_get_attribute<double>(tunnel_node, "length").value_or(NAN),
+                                                                try_get_enum<Tunnel::Type>(tunnel_node, "type"),
+                                                                try_get_attribute<std::string>(tunnel_node, "name"),
+                                                                try_get_attribute<double>(tunnel_node, "lighting"),
+                                                                try_get_attribute<double>(tunnel_node, "daylight"));
+                    tunnel.xml_offset = tunnel_node.offset_debug();
+                    parse_validities(tunnel_node, tunnel.validities);
+                }
+                catch (const std::exception& ex)
+                {
+                    result.errors.push_back({tunnel_node, ex.what()});
                 }
             }
         }
@@ -921,7 +959,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                 for (const pugi::xml_node dependency_node : signal_node.children("dependency"))
                 {
-                    road_signal->dependencies.emplace_back(dependency_node.attribute("id").value(),
+                    road_signal->dependencies.emplace_back(dependency_node.attribute("id").as_string(""),
                                                            try_get_attribute<std::string>(dependency_node, "type"));
                     road_signal->dependencies.back().xml_offset = dependency_node.offset_debug();
                 }
@@ -933,8 +971,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         const auto element_type = try_get_enum<RoadSignalReference::ElementType>(reference_node, "elementType");
                         require_or_throw(
                             element_type.has_value(), "reference elementType '{}' invalid", reference_node.attribute("elementType").value());
-                        road_signal->references.emplace_back(
-                            reference_node.attribute("elementId").value(), *element_type, try_get_attribute<std::string>(reference_node, "type"));
+                        road_signal->references.emplace_back(reference_node.attribute("elementId").as_string(""),
+                                                             *element_type,
+                                                             try_get_attribute<std::string>(reference_node, "type"));
                         road_signal->references.back().xml_offset = reference_node.offset_debug();
                     }
                     catch (const std::exception& ex)
@@ -951,7 +990,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 try
                 {
                     SignalReference& signal_reference = road->signal_references.emplace_back(
-                        signal_ref_node.attribute("id").value(),
+                        signal_ref_node.attribute("id").as_string(""),
                         try_get_attribute<double>(signal_ref_node, "s").value_or(NAN),
                         try_get_attribute<double>(signal_ref_node, "t").value_or(NAN),
                         try_get_orientation(signal_ref_node, "orientation").value_or(RoadObject::Orientation::None));
@@ -1231,9 +1270,15 @@ void OpenDriveMap::set_node_parents()
                 }
             }
         }
+        const auto set_road_child_parents = [](Road& road, auto& child)
+        {
+            child.set_parent(&road);
+            for (Validity& validity : child.validities)
+                validity.set_parent(&child);
+        };
         for (auto& [_, object] : road.id_to_object)
         {
-            object.set_parent(&road);
+            set_road_child_parents(road, object);
             for (RoadObjectRepeat& repeat : object.repeats)
                 repeat.set_parent(&object);
             for (RoadObjectOutline& outline : object.outlines)
@@ -1242,31 +1287,23 @@ void OpenDriveMap::set_node_parents()
                 for (RoadObjectCorner& corner : outline.outline)
                     corner.set_parent(&outline);
             }
-            for (Validity& validity : object.validities)
-                validity.set_parent(&object);
         }
         for (ObjectReference& reference : road.object_references)
-        {
-            reference.set_parent(&road);
-            for (Validity& validity : reference.validities)
-                validity.set_parent(&reference);
-        }
+            set_road_child_parents(road, reference);
+        for (Bridge& bridge : road.bridges)
+            set_road_child_parents(road, bridge);
+        for (Tunnel& tunnel : road.tunnels)
+            set_road_child_parents(road, tunnel);
         for (auto& [_, signal] : road.id_to_signal)
         {
-            signal.set_parent(&road);
-            for (Validity& validity : signal.validities)
-                validity.set_parent(&signal);
+            set_road_child_parents(road, signal);
             for (RoadSignalDependency& dependency : signal.dependencies)
                 dependency.set_parent(&signal);
             for (RoadSignalReference& reference : signal.references)
                 reference.set_parent(&signal);
         }
         for (SignalReference& reference : road.signal_references)
-        {
-            reference.set_parent(&road);
-            for (Validity& validity : reference.validities)
-                validity.set_parent(&reference);
-        }
+            set_road_child_parents(road, reference);
     }
     for (auto& [_, junction] : id_to_junction)
     {

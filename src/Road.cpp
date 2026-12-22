@@ -46,6 +46,26 @@ ObjectReference::ObjectReference(const std::string&                     id,
     require_or_throw(!valid_length || (std::isfinite(*valid_length) && *valid_length >= 0), "validLength must be finite and >= 0");
 }
 
+Bridge::Bridge(const std::string& id, double s, double length, std::optional<Type> type, std::optional<std::string> name) :
+    id(id), s(s), length(length), type(type), name(name)
+{
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
+    require_or_throw(std::isfinite(length) && length >= 0, "length must be finite and >= 0 (got {})", length);
+}
+
+Tunnel::Tunnel(const std::string&         id,
+               double                     s,
+               double                     length,
+               std::optional<Type>        type,
+               std::optional<std::string> name,
+               std::optional<double>      lighting,
+               std::optional<double>      daylight) :
+    id(id), s(s), length(length), type(type), name(name), lighting(lighting), daylight(daylight)
+{
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
+    require_or_throw(std::isfinite(length) && length >= 0, "length must be finite and >= 0 (got {})", length);
+}
+
 SignalReference::SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation) :
     id(id), s(s), t(t), orientation(orientation)
 {
