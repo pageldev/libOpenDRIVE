@@ -905,6 +905,30 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     road_signal->lane_validities.back().xml_offset = validity_node.offset_debug();
                 }
 
+                for (const pugi::xml_node dependency_node : signal_node.children("dependency"))
+                {
+                    road_signal->dependencies.emplace_back(dependency_node.attribute("id").value(),
+                                                           try_get_attribute<std::string>(dependency_node, "type"));
+                    road_signal->dependencies.back().xml_offset = dependency_node.offset_debug();
+                }
+
+                for (const pugi::xml_node reference_node : signal_node.children("reference"))
+                {
+                    try
+                    {
+                        const auto element_type = try_get_enum<RoadSignalReference::ElementType>(reference_node, "elementType");
+                        require_or_throw(
+                            element_type.has_value(), "reference elementType '{}' invalid", reference_node.attribute("elementType").value());
+                        road_signal->references.emplace_back(
+                            reference_node.attribute("elementId").value(), *element_type, try_get_attribute<std::string>(reference_node, "type"));
+                        road_signal->references.back().xml_offset = reference_node.offset_debug();
+                    }
+                    catch (const std::exception& ex)
+                    {
+                        result.errors.push_back({reference_node, ex.what()});
+                    }
+                }
+
                 road->id_to_signal.emplace(*signal_id, std::move(*road_signal));
             }
         }
@@ -1184,6 +1208,10 @@ void OpenDriveMap::set_node_parents()
             signal.set_parent(&road);
             for (LaneValidity& validity : signal.lane_validities)
                 validity.set_parent(&signal);
+            for (RoadSignalDependency& dependency : signal.dependencies)
+                dependency.set_parent(&signal);
+            for (RoadSignalReference& reference : signal.references)
+                reference.set_parent(&signal);
         }
     }
     for (auto& [_, junction] : id_to_junction)

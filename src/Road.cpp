@@ -20,7 +20,6 @@ RoadLink::RoadLink(const std::string&          element_id,
                    std::optional<ElementDir>   element_dir) :
     element_id(element_id), element_type(element_type), contact_point(contact_point), element_s(element_s), element_dir(element_dir)
 {
-    require_or_throw(!element_id.empty(), "elementId must not be empty");
     if (!contact_point)
     {
         require_or_throw(!element_s || (std::isfinite(*element_s) && *element_s >= 0), "elementS must be finite and >= to 0");

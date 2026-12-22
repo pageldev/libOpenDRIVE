@@ -10,6 +10,13 @@
 namespace odr
 {
 
+RoadSignalDependency::RoadSignalDependency(const std::string& id, std::optional<std::string> type) : id(id), type(type) {}
+
+RoadSignalReference::RoadSignalReference(const std::string& element_id, ElementType element_type, std::optional<std::string> type) :
+    element_id(element_id), element_type(element_type), type(type)
+{
+}
+
 RoadSignal::RoadSignal(const std::string&         id,
                        double                     s,
                        double                     t,

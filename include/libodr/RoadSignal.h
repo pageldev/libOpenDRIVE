@@ -11,6 +11,31 @@
 namespace odr
 {
 
+struct RoadSignalDependency : public OdrNode
+{
+    RoadSignalDependency(const std::string& id, std::optional<std::string> type = std::nullopt);
+
+    std::string id;
+
+    std::optional<std::string> type;
+};
+
+struct RoadSignalReference : public OdrNode
+{
+    enum class ElementType
+    {
+        Object,
+        Signal
+    };
+
+    RoadSignalReference(const std::string& element_id, ElementType element_type, std::optional<std::string> type = std::nullopt);
+
+    std::string element_id;
+    ElementType element_type;
+
+    std::optional<std::string> type;
+};
+
 struct RoadSignal : public OdrNode
 {
     RoadSignal(const std::string&         id,
@@ -63,7 +88,9 @@ struct RoadSignal : public OdrNode
     std::optional<std::string> text;
     std::optional<std::string> country;
 
-    std::vector<LaneValidity> lane_validities;
+    std::vector<LaneValidity>         lane_validities;
+    std::vector<RoadSignalDependency> dependencies;
+    std::vector<RoadSignalReference>  references;
 };
 
 } // namespace odr
