@@ -33,7 +33,7 @@ JunctionConnection::JunctionConnection(const std::string&          id,
     }
 }
 
-JunctionPriority::JunctionPriority(const std::string& high, const std::string& low) : high(high), low(low) {}
+JunctionPriority::JunctionPriority(std::optional<std::string> high, std::optional<std::string> low) : high(high), low(low) {}
 
 JunctionController::JunctionController(const std::string& id, std::optional<std::string> type, std::optional<int64_t> sequence) :
     id(id), type(type), sequence(sequence)

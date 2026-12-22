@@ -1167,24 +1167,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
         for (const pugi::xml_node priority_node : junction_node.children("priority"))
         {
-            const std::optional<std::string> prio_high = try_get_attribute<std::string>(priority_node, "high");
-            const std::optional<std::string> prio_low = try_get_attribute<std::string>(priority_node, "low");
-
-            if (!prio_low || !prio_high)
-            {
-                result.errors.push_back({priority_node, "attributes 'low' and 'high' are required"});
-                continue;
-            }
-
-            const auto high_prio_iter = id_to_road.find(*prio_high);
-            const auto low_prio_iter = id_to_road.find(*prio_low);
-            if (high_prio_iter == id_to_road.end() || low_prio_iter == id_to_road.end())
-            {
-                const auto& missing_id = high_prio_iter == id_to_road.end() ? *prio_high : *prio_low;
-                result.errors.push_back({priority_node, fmt::format("road '{}' not found", missing_id)});
-                continue;
-            }
-            junction->priorities.emplace_back(*prio_high, *prio_low);
+            junction->priorities.emplace_back(try_get_attribute<std::string>(priority_node, "high"),
+                                              try_get_attribute<std::string>(priority_node, "low"));
             junction->priorities.back().xml_offset = priority_node.offset_debug();
         }
 

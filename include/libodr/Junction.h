@@ -51,10 +51,10 @@ struct JunctionConnection : public OdrNode
 
 struct JunctionPriority : public OdrNode
 {
-    JunctionPriority(const std::string& high, const std::string& low);
+    JunctionPriority(std::optional<std::string> high = std::nullopt, std::optional<std::string> low = std::nullopt);
 
-    std::string high;
-    std::string low;
+    std::optional<std::string> high;
+    std::optional<std::string> low;
 };
 
 struct JunctionController : public OdrNode
