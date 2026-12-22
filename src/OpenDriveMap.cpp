@@ -10,7 +10,6 @@
 #include "libodr/Junction.h"
 #include "libodr/Lane.h"
 #include "libodr/LaneSection.h"
-#include "libodr/LaneValidity.h"
 #include "libodr/Math.hpp"
 #include "libodr/RefLine.h"
 #include "libodr/Road.h"
@@ -18,6 +17,7 @@
 #include "libodr/RoadObject.h"
 #include "libodr/RoadSignal.h"
 #include "libodr/Utils.hpp"
+#include "libodr/Validity.h"
 
 #include <algorithm>
 #include <cmath>
@@ -838,8 +838,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
                         continue;
                     }
-                    road_object->lane_validities.emplace_back(*from_lane, *to_lane);
-                    road_object->lane_validities.back().xml_offset = validity_node.offset_debug();
+                    road_object->validities.emplace_back(*from_lane, *to_lane);
+                    road_object->validities.back().xml_offset = validity_node.offset_debug();
                 }
 
                 road->id_to_object.emplace(*object_id, std::move(*road_object));
@@ -901,8 +901,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                         result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
                         continue;
                     }
-                    road_signal->lane_validities.emplace_back(*from_lane, *to_lane);
-                    road_signal->lane_validities.back().xml_offset = validity_node.offset_debug();
+                    road_signal->validities.emplace_back(*from_lane, *to_lane);
+                    road_signal->validities.back().xml_offset = validity_node.offset_debug();
                 }
 
                 for (const pugi::xml_node dependency_node : signal_node.children("dependency"))
@@ -1200,13 +1200,13 @@ void OpenDriveMap::set_node_parents()
                 for (RoadObjectCorner& corner : outline.outline)
                     corner.set_parent(&outline);
             }
-            for (LaneValidity& validity : object.lane_validities)
+            for (Validity& validity : object.validities)
                 validity.set_parent(&object);
         }
         for (auto& [_, signal] : road.id_to_signal)
         {
             signal.set_parent(&road);
-            for (LaneValidity& validity : signal.lane_validities)
+            for (Validity& validity : signal.validities)
                 validity.set_parent(&signal);
             for (RoadSignalDependency& dependency : signal.dependencies)
                 dependency.set_parent(&signal);

@@ -1,9 +1,9 @@
 #pragma once
 #include "libodr/Lane.h"
-#include "libodr/LaneValidity.h"
 #include "libodr/Math.hpp"
 #include "libodr/Mesh.h"
 #include "libodr/OdrNode.h"
+#include "libodr/Validity.h"
 
 #include <optional>
 #include <string>
@@ -152,7 +152,7 @@ struct RoadObject : public OdrNode
 
     std::vector<RoadObjectRepeat>  repeats;
     std::vector<RoadObjectOutline> outlines;
-    std::vector<LaneValidity>      lane_validities;
+    std::vector<Validity>          validities;
 };
 
 } // namespace odr

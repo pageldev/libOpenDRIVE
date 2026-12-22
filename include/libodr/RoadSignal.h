@@ -1,8 +1,8 @@
 #pragma once
-#include "libodr/LaneValidity.h"
 #include "libodr/Mesh.h"
 #include "libodr/OdrNode.h"
 #include "libodr/RoadObject.h"
+#include "libodr/Validity.h"
 
 #include <optional>
 #include <string>
@@ -88,7 +88,7 @@ struct RoadSignal : public OdrNode
     std::optional<std::string> text;
     std::optional<std::string> country;
 
-    std::vector<LaneValidity>         lane_validities;
+    std::vector<Validity>             validities;
     std::vector<RoadSignalDependency> dependencies;
     std::vector<RoadSignalReference>  references;
 };

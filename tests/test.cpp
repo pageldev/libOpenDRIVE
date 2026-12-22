@@ -4,7 +4,6 @@
 #include "libodr/Junction.h"
 #include "libodr/Lane.h"
 #include "libodr/LaneSection.h"
-#include "libodr/LaneValidity.h"
 #include "libodr/Math.hpp"
 #include "libodr/OpenDriveMap.h"
 #include "libodr/RefLine.h"
@@ -13,6 +12,7 @@
 #include "libodr/RoadObject.h"
 #include "libodr/RoadSignal.h"
 #include "libodr/RoutingGraph.h"
+#include "libodr/Validity.h"
 
 #include "catch2/catch_message.hpp"
 #include "catch2/catch_test_macros.hpp"
@@ -82,8 +82,8 @@ TEST_CASE("odr types support expected move operations", "[types]")
     STATIC_REQUIRE(std::is_nothrow_move_assignable_v<odr::Lane>);
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<odr::HeightOffset>);
     STATIC_REQUIRE(std::is_nothrow_move_assignable_v<odr::HeightOffset>);
-    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<odr::LaneValidity>);
-    STATIC_REQUIRE(std::is_nothrow_move_assignable_v<odr::LaneValidity>);
+    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<odr::Validity>);
+    STATIC_REQUIRE(std::is_nothrow_move_assignable_v<odr::Validity>);
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<odr::RoadMark>);
     STATIC_REQUIRE(std::is_nothrow_move_assignable_v<odr::RoadMark>);
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<odr::RoadMarkType>);
