@@ -168,8 +168,8 @@ struct Lane : public OdrNode
 
     std::optional<Type> type;
     std::optional<bool> level;
-    std::optional<int>  predecessor;
-    std::optional<int>  successor;
+    std::vector<int>    predecessors;
+    std::vector<int>    successors;
 
     CubicProfile border;
 

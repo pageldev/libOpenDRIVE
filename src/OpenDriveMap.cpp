@@ -437,8 +437,20 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 lane.xml_offset = lane_node.offset_debug();
 
                 const pugi::xml_node lane_link_node = lane_node.child("link");
-                lane.predecessor = try_get_attribute<int>(lane_link_node.child("predecessor"), "id");
-                lane.successor = try_get_attribute<int>(lane_link_node.child("successor"), "id");
+                for (const pugi::xml_node node : lane_link_node.children("predecessor"))
+                {
+                    if (const std::optional<int> id = try_get_attribute<int>(node, "id"))
+                        lane.predecessors.push_back(*id);
+                    else
+                        result.errors.push_back({node, "required attribute 'id' is missing or invalid"});
+                }
+                for (const pugi::xml_node node : lane_link_node.children("successor"))
+                {
+                    if (const std::optional<int> id = try_get_attribute<int>(node, "id"))
+                        lane.successors.push_back(*id);
+                    else
+                        result.errors.push_back({node, "required attribute 'id' is missing or invalid"});
+                }
 
                 // v1.8.1 §11.6.2: a border gives the signed outer t directly; width takes precedence.
                 const pugi::xml_node border_node = lane.id == 0 ? pugi::xml_node{} : lane_node.child("border");
@@ -1489,33 +1501,33 @@ RoutingGraph OpenDriveMap::get_routing_graph(RoutingParseResult* result) const
 
                 for (const auto& [_, lane] : lane_section.id_to_lane)
                 {
-                    const std::optional<int>& connected_lane_id = successor ? lane.successor : lane.predecessor;
-                    if (!connected_lane_id)
-                        continue;
-                    const auto connected_lane_iter = linked_lane_section->id_to_lane.find(*connected_lane_id);
-                    if (connected_lane_iter == linked_lane_section->id_to_lane.end())
+                    for (const int connected_lane_id : successor ? lane.successors : lane.predecessors)
                     {
-                        if (result)
-                            result->errors.push_back({&lane, fmt::format("linked lane {} not found in linked lane section", *connected_lane_id)});
-                        continue;
+                        const auto connected_lane_iter = linked_lane_section->id_to_lane.find(connected_lane_id);
+                        if (connected_lane_iter == linked_lane_section->id_to_lane.end())
+                        {
+                            if (result)
+                                result->errors.push_back({&lane, fmt::format("linked lane {} not found in linked lane section", connected_lane_id)});
+                            continue;
+                        }
+                        const Lane& linked_lane = connected_lane_iter->second;
+                        add_edge_if_allowed(lane_section,
+                                            lane,
+                                            successor,
+                                            successor ? s_section_end : lane_section.s,
+                                            *linked_lane_section,
+                                            linked_lane,
+                                            linked_enter_at_start,
+                                            linked_road_s);
+                        add_edge_if_allowed(*linked_lane_section,
+                                            linked_lane,
+                                            !linked_enter_at_start,
+                                            linked_road_s,
+                                            lane_section,
+                                            lane,
+                                            !successor,
+                                            successor ? s_section_end : lane_section.s);
                     }
-                    const Lane& linked_lane = connected_lane_iter->second;
-                    add_edge_if_allowed(lane_section,
-                                        lane,
-                                        successor,
-                                        successor ? s_section_end : lane_section.s,
-                                        *linked_lane_section,
-                                        linked_lane,
-                                        linked_enter_at_start,
-                                        linked_road_s);
-                    add_edge_if_allowed(*linked_lane_section,
-                                        linked_lane,
-                                        !linked_enter_at_start,
-                                        linked_road_s,
-                                        lane_section,
-                                        lane,
-                                        !successor,
-                                        successor ? s_section_end : lane_section.s);
                 }
             }
         }
