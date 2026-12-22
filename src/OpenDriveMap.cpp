@@ -845,6 +845,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 }
 
                 parse_validities(object_node, road_object->validities);
+                if (const pugi::xml_node parking_space_node = object_node.child("parkingSpace"))
+                    result.errors.push_back({parking_space_node, "<parkingSpace> is not supported"});
+
                 road->id_to_object.emplace(*object_id, std::move(*road_object));
             }
 
@@ -964,9 +967,14 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
         if (const pugi::xml_node surface_node = road_node.child("surface"))
             result.errors.push_back({surface_node, "<surface> is not supported"});
+        if (const pugi::xml_node railroad_node = road_node.child("railroad"))
+            result.errors.push_back({railroad_node, "<railroad> is not supported"});
 
         this->id_to_road.emplace(road->id, std::move(*road));
     }
+
+    if (const pugi::xml_node controller_node = odr_node.child("controller"))
+        result.errors.push_back({controller_node, "<controller> is not supported"});
 
     // Junctions
     for (const pugi::xml_node junction_node : odr_node.children("junction"))
@@ -1152,6 +1160,11 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         }
         this->id_to_junction.emplace(*junction_id, std::move(*junction));
     }
+
+    if (const pugi::xml_node junction_group_node = odr_node.child("junctionGroup"))
+        result.errors.push_back({junction_group_node, "<junctionGroup> is not supported"});
+    if (const pugi::xml_node station_node = odr_node.child("station"))
+        result.errors.push_back({station_node, "<station> is not supported"});
 
     set_node_parents();
     return result;
