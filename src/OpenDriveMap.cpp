@@ -720,10 +720,11 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         // parse road objects
         if (with_road_objects)
         {
+            const pugi::xml_node         objects_node = road_node.child("objects");
             const RoadObjectCorner::Type default_local_outline_type =
                 local_road_object_outlines_use_absolute_z ? RoadObjectCorner::Type::Local_AbsZ : RoadObjectCorner::Type::Local_RelZ;
 
-            for (const pugi::xml_node object_node : road_node.child("objects").children("object"))
+            for (const pugi::xml_node object_node : objects_node.children("object"))
             {
                 const std::optional<std::string> object_id = try_get_attribute<std::string>(object_node, "id");
                 if (!object_id)
@@ -845,6 +846,26 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
 
                 parse_validities(object_node, road_object->validities);
                 road->id_to_object.emplace(*object_id, std::move(*road_object));
+            }
+
+            for (const pugi::xml_node object_ref_node : objects_node.children("objectReference"))
+            {
+                try
+                {
+                    ObjectReference& object_reference =
+                        road->object_references.emplace_back(object_ref_node.attribute("id").value(),
+                                                             try_get_attribute<double>(object_ref_node, "s").value_or(NAN),
+                                                             try_get_attribute<double>(object_ref_node, "t").value_or(NAN),
+                                                             try_get_orientation(object_ref_node, "orientation"),
+                                                             try_get_attribute<double>(object_ref_node, "zOffset"),
+                                                             try_get_attribute<double>(object_ref_node, "validLength"));
+                    object_reference.xml_offset = object_ref_node.offset_debug();
+                    parse_validities(object_ref_node, object_reference.validities);
+                }
+                catch (const std::exception& ex)
+                {
+                    result.errors.push_back({object_ref_node, ex.what()});
+                }
             }
         }
         // parse signals
@@ -1210,6 +1231,12 @@ void OpenDriveMap::set_node_parents()
             }
             for (Validity& validity : object.validities)
                 validity.set_parent(&object);
+        }
+        for (ObjectReference& reference : road.object_references)
+        {
+            reference.set_parent(&road);
+            for (Validity& validity : reference.validities)
+                validity.set_parent(&reference);
         }
         for (auto& [_, signal] : road.id_to_signal)
         {

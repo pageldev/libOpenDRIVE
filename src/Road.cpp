@@ -31,6 +31,21 @@ RoadLink::RoadLink(const std::string&          element_id,
 
 Speed::Speed(const std::string& max, const std::string& unit) : max(max), unit(unit) {}
 
+ObjectReference::ObjectReference(const std::string&                     id,
+                                 double                                 s,
+                                 double                                 t,
+                                 std::optional<RoadObject::Orientation> orientation,
+                                 std::optional<double>                  z_offset,
+                                 std::optional<double>                  valid_length) :
+    id(id), s(s), t(t), orientation(orientation), z_offset(z_offset), valid_length(valid_length)
+{
+    require_or_throw(!id.empty(), "id must not be empty");
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
+    require_or_throw(std::isfinite(t), "t must be finite (got {})", t);
+    require_or_throw(!z_offset || std::isfinite(*z_offset), "zOffset must be finite");
+    require_or_throw(!valid_length || (std::isfinite(*valid_length) && *valid_length >= 0), "validLength must be finite and >= 0");
+}
+
 SignalReference::SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation) :
     id(id), s(s), t(t), orientation(orientation)
 {

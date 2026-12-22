@@ -58,6 +58,27 @@ struct Speed : public OdrNode
     std::string unit = "";
 };
 
+struct ObjectReference : public OdrNode
+{
+    ObjectReference(const std::string&                     id,
+                    double                                 s,
+                    double                                 t,
+                    std::optional<RoadObject::Orientation> orientation = std::nullopt,
+                    std::optional<double>                  z_offset = std::nullopt,
+                    std::optional<double>                  valid_length = std::nullopt);
+
+    std::string id;
+    double      s;
+    double      t;
+
+    std::optional<RoadObject::Orientation> orientation;
+
+    std::optional<double> z_offset;
+    std::optional<double> valid_length;
+
+    std::vector<Validity> validities;
+};
+
 struct SignalReference : public OdrNode
 {
     SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation);
@@ -130,6 +151,7 @@ public:
     std::map<double, std::string>     s_to_type;
     std::map<double, Speed>           s_to_speed;
     std::map<std::string, RoadObject> id_to_object;
+    std::vector<ObjectReference>      object_references;
     std::map<std::string, RoadSignal> id_to_signal;
     std::vector<SignalReference>      signal_references;
 };
