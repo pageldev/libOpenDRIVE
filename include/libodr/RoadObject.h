@@ -88,6 +88,17 @@ struct RoadObjectOutline : public OdrNode
     std::vector<RoadObjectCorner> outline;
 };
 
+struct RoadObjectMaterial : public OdrNode
+{
+    RoadObjectMaterial(std::optional<std::string> surface = std::nullopt,
+                       std::optional<double>      friction = std::nullopt,
+                       std::optional<double>      roughness = std::nullopt);
+
+    std::optional<std::string> surface;
+    std::optional<double>      friction;
+    std::optional<double>      roughness;
+};
+
 struct RoadObject : public OdrNode
 {
     enum class Orientation
@@ -150,9 +161,10 @@ struct RoadObject : public OdrNode
 
     std::optional<bool> is_dynamic;
 
-    std::vector<RoadObjectRepeat>  repeats;
-    std::vector<RoadObjectOutline> outlines;
-    std::vector<Validity>          validities;
+    std::vector<RoadObjectRepeat>   repeats;
+    std::vector<RoadObjectOutline>  outlines;
+    std::vector<RoadObjectMaterial> materials;
+    std::vector<Validity>           validities;
 };
 
 } // namespace odr

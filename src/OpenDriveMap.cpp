@@ -844,6 +844,14 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     road_object->outlines.push_back(std::move(road_object_outline));
                 }
 
+                for (const pugi::xml_node material_node : object_node.children("material"))
+                {
+                    RoadObjectMaterial& material = road_object->materials.emplace_back(try_get_attribute<std::string>(material_node, "surface"),
+                                                                                       try_get_attribute<double>(material_node, "friction"),
+                                                                                       try_get_attribute<double>(material_node, "roughness"));
+                    material.xml_offset = material_node.offset_debug();
+                }
+
                 parse_validities(object_node, road_object->validities);
                 if (const pugi::xml_node parking_space_node = object_node.child("parkingSpace"))
                     result.errors.push_back({parking_space_node, "<parkingSpace> is not supported"});
@@ -1287,6 +1295,8 @@ void OpenDriveMap::set_node_parents()
                 for (RoadObjectCorner& corner : outline.outline)
                     corner.set_parent(&outline);
             }
+            for (RoadObjectMaterial& material : object.materials)
+                material.set_parent(&object);
         }
         for (ObjectReference& reference : road.object_references)
             set_road_child_parents(road, reference);

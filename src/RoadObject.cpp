@@ -71,6 +71,11 @@ RoadObjectOutline::RoadObjectOutline(std::optional<int>        id,
 {
 }
 
+RoadObjectMaterial::RoadObjectMaterial(std::optional<std::string> surface, std::optional<double> friction, std::optional<double> roughness) :
+    surface(surface), friction(friction), roughness(roughness)
+{
+}
+
 RoadObject::RoadObject(const std::string&         id,
                        std::optional<double>      s,
                        std::optional<double>      t,
