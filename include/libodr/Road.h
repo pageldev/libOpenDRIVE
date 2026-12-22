@@ -6,10 +6,12 @@
 #include "libodr/RefLine.h"
 #include "libodr/RoadObject.h"
 #include "libodr/RoadSignal.h"
+#include "libodr/Validity.h"
 
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace odr
 {
@@ -54,6 +56,19 @@ struct Speed : public OdrNode
 
     std::string max = "";
     std::string unit = "";
+};
+
+struct SignalReference : public OdrNode
+{
+    SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation);
+
+    std::string id;
+    double      s;
+    double      t;
+
+    RoadObject::Orientation orientation;
+
+    std::vector<Validity> validities;
 };
 
 struct ShapeProfile
@@ -116,6 +131,7 @@ public:
     std::map<double, Speed>           s_to_speed;
     std::map<std::string, RoadObject> id_to_object;
     std::map<std::string, RoadSignal> id_to_signal;
+    std::vector<SignalReference>      signal_references;
 };
 
 } // namespace odr

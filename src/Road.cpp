@@ -31,6 +31,14 @@ RoadLink::RoadLink(const std::string&          element_id,
 
 Speed::Speed(const std::string& max, const std::string& unit) : max(max), unit(unit) {}
 
+SignalReference::SignalReference(const std::string& id, double s, double t, RoadObject::Orientation orientation) :
+    id(id), s(s), t(t), orientation(orientation)
+{
+    require_or_throw(!id.empty(), "id must not be empty");
+    require_or_throw(std::isfinite(s), "s must be finite (got {})", s);
+    require_or_throw(std::isfinite(t), "t must be finite (got {})", t);
+}
+
 double ShapeProfile::Slice::evaluate(double t) const
 {
     if (!first)

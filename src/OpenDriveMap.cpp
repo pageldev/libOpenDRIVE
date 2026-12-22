@@ -702,6 +702,21 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         if (invalid_lane_section)
             continue; // discard road
 
+        const auto parse_validities = [&result](const pugi::xml_node parent, std::vector<Validity>& validities)
+        {
+            for (const pugi::xml_node validity_node : parent.children("validity"))
+            {
+                const std::optional<int> from_lane = try_get_attribute<int>(validity_node, "fromLane");
+                const std::optional<int> to_lane = try_get_attribute<int>(validity_node, "toLane");
+                if (!from_lane || !to_lane)
+                {
+                    result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
+                    continue;
+                }
+                validities.emplace_back(*from_lane, *to_lane).xml_offset = validity_node.offset_debug();
+            }
+        };
+
         // parse road objects
         if (with_road_objects)
         {
@@ -828,27 +843,15 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     road_object->outlines.push_back(std::move(road_object_outline));
                 }
 
-                for (const pugi::xml_node validity_node : object_node.children("validity"))
-                {
-                    const std::optional<int> from_lane = try_get_attribute<int>(validity_node, "fromLane");
-                    const std::optional<int> to_lane = try_get_attribute<int>(validity_node, "toLane");
-
-                    if (!from_lane || !to_lane)
-                    {
-                        result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
-                        continue;
-                    }
-                    road_object->validities.emplace_back(*from_lane, *to_lane);
-                    road_object->validities.back().xml_offset = validity_node.offset_debug();
-                }
-
+                parse_validities(object_node, road_object->validities);
                 road->id_to_object.emplace(*object_id, std::move(*road_object));
             }
         }
         // parse signals
         if (with_road_signals)
         {
-            for (const pugi::xml_node signal_node : road_node.child("signals").children("signal"))
+            const pugi::xml_node signals_node = road_node.child("signals");
+            for (const pugi::xml_node signal_node : signals_node.children("signal"))
             {
                 const std::optional<std::string> signal_id = try_get_attribute<std::string>(signal_node, "id");
                 if (!signal_id)
@@ -890,20 +893,7 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                     continue;
                 }
                 road_signal->xml_offset = signal_node.offset_debug();
-
-                for (const pugi::xml_node validity_node : signal_node.children("validity"))
-                {
-                    const std::optional<int> from_lane = try_get_attribute<int>(validity_node, "fromLane");
-                    const std::optional<int> to_lane = try_get_attribute<int>(validity_node, "toLane");
-
-                    if (!from_lane || !to_lane)
-                    {
-                        result.errors.push_back({validity_node, "attributes 'fromLane' and 'toLane' are required"});
-                        continue;
-                    }
-                    road_signal->validities.emplace_back(*from_lane, *to_lane);
-                    road_signal->validities.back().xml_offset = validity_node.offset_debug();
-                }
+                parse_validities(signal_node, road_signal->validities);
 
                 for (const pugi::xml_node dependency_node : signal_node.children("dependency"))
                 {
@@ -930,6 +920,24 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
                 }
 
                 road->id_to_signal.emplace(*signal_id, std::move(*road_signal));
+            }
+
+            for (const pugi::xml_node signal_ref_node : signals_node.children("signalReference"))
+            {
+                try
+                {
+                    SignalReference& signal_reference = road->signal_references.emplace_back(
+                        signal_ref_node.attribute("id").value(),
+                        try_get_attribute<double>(signal_ref_node, "s").value_or(NAN),
+                        try_get_attribute<double>(signal_ref_node, "t").value_or(NAN),
+                        try_get_orientation(signal_ref_node, "orientation").value_or(RoadObject::Orientation::None));
+                    signal_reference.xml_offset = signal_ref_node.offset_debug();
+                    parse_validities(signal_ref_node, signal_reference.validities);
+                }
+                catch (const std::exception& ex)
+                {
+                    result.errors.push_back({signal_ref_node, ex.what()});
+                }
             }
         }
 
@@ -1212,6 +1220,12 @@ void OpenDriveMap::set_node_parents()
                 dependency.set_parent(&signal);
             for (RoadSignalReference& reference : signal.references)
                 reference.set_parent(&signal);
+        }
+        for (SignalReference& reference : road.signal_references)
+        {
+            reference.set_parent(&road);
+            for (Validity& validity : reference.validities)
+                validity.set_parent(&reference);
         }
     }
     for (auto& [_, junction] : id_to_junction)
