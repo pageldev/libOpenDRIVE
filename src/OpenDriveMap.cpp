@@ -392,8 +392,9 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         }
 
         // parse road lane sections and lanes
-        bool invalid_lane_section = false;
-        for (const pugi::xml_node lane_section_node : road_node.child("lanes").children("laneSection"))
+        bool                 invalid_lane_section = false;
+        const pugi::xml_node lanes_node = road_node.child("lanes");
+        for (const pugi::xml_node lane_section_node : lanes_node.children("laneSection"))
         {
             if (try_get_attribute<bool>(lane_section_node, "singleSide").value_or(false))
                 result.errors.push_back({lane_section_node, "'singleSide' lane sections are not supported"});
@@ -713,6 +714,8 @@ XodrParseResult OpenDriveMap::load(const pugi::xml_document& xml_doc,
         }
         if (invalid_lane_section)
             continue; // discard road
+        if (road->s_to_lane_section.empty())
+            result.errors.push_back({lanes_node ? lanes_node : road_node, "no lane sections found"});
 
         const auto parse_validities = [&result](const pugi::xml_node parent, std::vector<Validity>& validities)
         {
