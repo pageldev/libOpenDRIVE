@@ -589,9 +589,19 @@ std::set<double> LaneSampler::get_mesh_s_samples(double s_start, double s_end, d
         if (shaped || error >= eps) // Lane::get_mesh bounds the triangles for shaped lanes
             return error;
 
-        // triangulating a bilinear patch adds at most 1/4 of the twist magnitude to the error
         const Vec3D  end_span = span(s1);
-        const double total = error + 0.25 * euclDistance(start_span, end_span);
+        const double a = norm(start_span);
+        const double b = norm(end_span);
+        double       twist_error = 0;
+        if (a > 0 && b > 0)
+        {
+            // At fraction x along the lane, the diagonal splits the mesh cross-section into lengths p = (1-x)*a and q = x*b.
+            // Its distance to the point p/(p+q) across the chord is p*q/(p+q) times the direction change, with p*q/(p+q) <= sqrt(a*b)/4.
+            const Vec3D start_dir = mut(1.0 / a, start_span);
+            const Vec3D end_dir = mut(1.0 / b, end_span);
+            twist_error = 0.25 * std::sqrt(a * b) * euclDistance(start_dir, end_dir);
+        }
+        const double total = error + twist_error;
         if (total < eps)
             start_span = end_span;
         return total;

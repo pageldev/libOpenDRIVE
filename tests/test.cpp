@@ -1,10 +1,12 @@
 #include "libodr/Geometries/Arc.h"
+#include "libodr/Geometries/CubicSpline.h"
 #include "libodr/Geometries/Line.h"
 #include "libodr/Geometries/RoadGeometry.h"
 #include "libodr/Junction.h"
 #include "libodr/Lane.h"
 #include "libodr/LaneSection.h"
 #include "libodr/Math.hpp"
+#include "libodr/Mesh.h"
 #include "libodr/OpenDriveMap.h"
 #include "libodr/RefLine.h"
 #include "libodr/Road.h"
@@ -135,6 +137,67 @@ TEST_CASE("RefLine match across line and arc", "[match]")
 
     const odr::Vec3D point = ref_line.get_xyz(250.0);
     REQUIRE(std::abs(ref_line.match(point[0], point[1]) - 250.0) < 1e-2);
+}
+
+TEST_CASE("Lane mesh twist error", "[lane][sampler]")
+{
+    // use straight borders to test just the twist
+    odr::Road road("1", 1.0);
+    road.ref_line.s_to_geometry[0] = std::make_unique<odr::Line>(0, 0, 0, 0, road.length);
+    odr::LaneSection& section = road.s_to_lane_section.try_emplace(0, 0).first->second;
+    section.set_parent(&road);
+    section.id_to_lane.try_emplace(0, 0).first->second.set_parent(&section);
+
+    struct SpanPair
+    {
+        double t0, t1, h0, h1;
+    };
+    const SpanPair cases[] = {
+        {3, 7, 0, 0},        // widens but stays flat
+        {-12, -2, 1.2, 0.2}, // narrows with the same cross slope
+        {3, 3, 0, 0.8},      // same width, outer edge rises
+        {-0.1, -10, 1, 0},   // widens as the outer edge drops
+        {6, 0, 1.5, 0},      // narrows to a point
+        {0, 0, 0, 0},        // zero width throughout
+        {1e-10, 10, 0, 1.5}, // starts with almost zero width
+        {0, 6, 0.8, 0},      // starts at zero width with the outer edge raised
+        {0.01, 0.01, 1, -1}, // 1 cm wide, slope reverses
+    };
+    
+    for (const auto& [t0, t1, h0, h1] : cases)
+    {
+        CAPTURE(t0, t1, h0, h1);
+        odr::Lane lane(t1 < 0 ? -1 : 1);
+        lane.set_parent(&section);
+        lane.border.s_to_poly.emplace(0, odr::CubicPoly(t0, t1 - t0, 0, 0));
+        lane.s_to_height_offset.try_emplace(0, 0, 0, h0);
+        lane.s_to_height_offset.try_emplace(1, 1, 0, h1);
+
+        constexpr double  eps = 0.01;
+        const odr::Mesh3D mesh = lane.get_mesh(eps);
+        REQUIRE_FALSE(mesh.indices.empty());
+        if (h0 == 0 && h1 == 0)
+            CHECK(mesh.vertices.size() == 4); // two vertices at each end are enough
+
+        for (std::size_t idx = 0; idx < mesh.indices.size(); idx++)
+        {
+            const odr::Vec3D& a = mesh.vertices.at(mesh.indices[idx]);
+            const odr::Vec3D& b = mesh.vertices.at(mesh.indices[idx % 3 == 2 ? idx - 2 : idx + 1]);
+            if (a[0] == b[0])
+                continue;
+            // check 15 points along the edge
+            for (int k = 1; k < 16; k++)
+            {
+                const odr::Vec3D p = odr::add(a, odr::mut(k / 16.0, odr::sub(b, a)));
+                // find the closest point on the lane at the same x (x = s, road is straight)
+                const double t = t0 + p[0] * (t1 - t0);
+                const double h = h0 + p[0] * (h1 - h0);
+                const double length_squared = t * t + h * h;
+                const double u = length_squared == 0 ? 0 : std::clamp((p[1] * t + p[2] * h) / length_squared, 0.0, 1.0);
+                REQUIRE(std::hypot(p[1] - u * t, p[2] - u * h) < eps);
+            }
+        }
+    }
 }
 
 TEST_CASE_METHOD(OpenDriveFixture, "Basic OpenDriveMap check", "[xodr]")
