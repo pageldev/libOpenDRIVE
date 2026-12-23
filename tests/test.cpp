@@ -163,7 +163,7 @@ TEST_CASE("Lane mesh twist error", "[lane][sampler]")
         {0, 6, 0.8, 0},      // starts at zero width with the outer edge raised
         {0.01, 0.01, 1, -1}, // 1 cm wide, slope reverses
     };
-    
+
     for (const auto& [t0, t1, h0, h1] : cases)
     {
         CAPTURE(t0, t1, h0, h1);
